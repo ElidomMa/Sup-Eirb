@@ -1,0 +1,21 @@
+# Sup-EirbNet-Quality x3 — DeepEIRB (DIV2K + Flickr2K, validation = DIV2K valid)
+model: supeirbnet-quality
+scale: 3
+data:
+  train_roots: [datasets/DIV2K_train_HR, datasets/Flickr2K/Flickr2K_HR]
+  val_roots: [datasets/DIV2K_valid_HR]
+  patch: 64
+  frames: 5
+  clip_fraction: 0.6
+  repeat: 20
+  val_patch: 128
+  val_items: 100
+train:
+  batch: 32
+  workers: 12
+  iterations: 300000
+  lr: 0.001
+  val_every: 5000
+  ckpt_every: 1000
+  patience: 12
+output: runs/quality_x3
