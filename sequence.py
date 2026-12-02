@@ -35,6 +35,10 @@ class SequenceResult:
     result_2: np.ndarray
     time_1_ms: float
     time_2_ms: float
+    low_resolution: np.ndarray
+    network_1_ms: float | None = None
+    network_2_ms: float | None = None
+    total_ms: float = 0.0
     psnr_1: float | None = None
     psnr_2: float | None = None
     ssim_1: float | None = None
@@ -61,17 +65,25 @@ class SequenceReader:
 class ResultHistory:
     """Historique limité; les séquences longues ne saturent pas la RAM."""
 
-    def __init__(self, limit: int = 120) -> None:
+    def __init__(self, limit: int = 100) -> None:
+        if limit < 1:
+            raise ValueError("La limite de l'historique doit être positive.")
         self.limit = limit
         self._items: dict[int, SequenceResult] = {}
 
     def add(self, item: SequenceResult) -> None:
         self._items[item.frame] = item
-        for frame in sorted(self._items)[:-self.limit]:
-            del self._items[frame]
+        while len(self._items) > self.limit:
+            del self._items[next(iter(self._items))]
 
     def get(self, frame: int) -> SequenceResult | None:
         return self._items.get(frame)
+
+    def clear(self) -> None:
+        self._items.clear()
+
+    def __len__(self) -> int:
+        return len(self._items)
 
     def __iter__(self) -> Iterable[SequenceResult]:
         return iter(self._items.values())

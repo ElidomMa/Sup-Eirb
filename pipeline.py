@@ -12,6 +12,7 @@ class Frame:
     image: np.ndarray
     sequence: int
     captured_at: float
+    filename: str = ""
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,7 @@ class Comparison:
     milliseconds: tuple[float, float]
     network_ms: tuple[float, float]
     total_ms: float
+    low_resolution: np.ndarray
     reference: np.ndarray | None = None
     metrics: tuple | None = None
     difference: tuple | None = None
@@ -50,13 +52,19 @@ def resize_for_model(image: np.ndarray, size: tuple[int, int]) -> np.ndarray:
 
 def process_pair(processors, request: Request) -> Comparison:
     started = time.perf_counter()
-    first, second = processors
+    remote = hasattr(processors, "infer_pair")
+    first, second = (processors, processors) if remote else processors
     reference = None
     source = request.frame.image
     if request.fixed:
         reference = resize_for_model(source, tuple(n * first.scale for n in request.size))
         source = reference
     low = resize_for_model(source, request.size)
+    if remote:
+        images, times, network = processors.infer_pair(low)
+        return Comparison(request, images, times, network,
+                          (time.perf_counter() - started) * 1000,
+                          low_resolution=low, reference=reference)
     # Une seule conversion et un seul transfert pour la paire compatible.
     shared = (hasattr(first, "prepare_input") and hasattr(second, "infer_prepared")
               and first.device == second.device and first.dtype == second.dtype)
@@ -69,7 +77,8 @@ def process_pair(processors, request: Request) -> Comparison:
         times.append(elapsed)
         network.append(getattr(processor, "last_timings", {}).get("network_ms", elapsed))
     return Comparison(request, tuple(images), tuple(times), tuple(network),
-                      (time.perf_counter() - started) * 1000, reference)
+                      (time.perf_counter() - started) * 1000,
+                      low_resolution=low, reference=reference)
 
 
 class LatestRequest:

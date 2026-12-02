@@ -50,6 +50,7 @@ class PipelineTests(unittest.TestCase):
             result = process_pair(processors, request)
             self.assertIs(result.request, request)
             self.assertIs(processors[0].inputs[0], processors[1].inputs[0])
+            self.assertIs(result.low_resolution, processors[0].inputs[0])
             self.assertEqual([len(p.inputs) for p in processors], [1, 1])
             self.assertEqual(result.images[0].shape, (36, 64, 3))
             self.assertEqual(result.images[1].shape, (36, 64, 3))

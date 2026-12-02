@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Protocol
 
@@ -42,11 +43,15 @@ def correction_checkpoints() -> tuple[Path, ...]:
 
 
 def available_model_names() -> tuple[str, ...]:
+    if os.environ.get("SUP_EIRB_SERVER"):
+        return ("U-Net", "SPAN")
     return tuple(name for name in ("EDSR", "SPAN", "U-Net")
                  if supported_scales(name))
 
 
 def supported_scales(name: str) -> tuple[int, ...]:
+    if os.environ.get("SUP_EIRB_SERVER"):
+        return (int(os.environ.get("SUP_EIRB_SCALE", "2")),) if name in ("U-Net", "SPAN") else ()
     weights = {
         "EDSR": (2, 3, 4),
         "SPAN": (2, 3, 4),
@@ -59,6 +64,8 @@ def supported_scales(name: str) -> tuple[int, ...]:
 
 def create_processor(name: str, scale: int, *, device: str = "auto",
                      precision: str = "auto", optimize: bool = True) -> Processor:
+    if os.environ.get("SUP_EIRB_SERVER"):
+        raise ModelError("Mode distant : chargement local des modèles interdit.")
     if scale not in supported_scales(name):
         raise ModelError(f"{name} ne possède pas de poids valides pour x{scale}.")
     from model_adapters import EDSRProcessor, SPANProcessor, UNetProcessor

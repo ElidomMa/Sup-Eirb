@@ -12,12 +12,14 @@ from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QImage, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout,
                                QLabel, QFileDialog, QLineEdit, QMainWindow, QMessageBox,
-                               QPushButton, QSizePolicy, QSplitter, QStackedWidget,
+                               QPushButton, QSizePolicy, QSlider, QSplitter, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
+from remote_inference import RemotePair, server_url
+from capture_history import CaptureRecorder
 from capture import CaptureError, FirefoxCapture, list_windows
 from game import GameView
-from sequence import SequenceReader
+from sequence import ResultHistory, SequenceReader, SequenceResult
 from super_resolution import (ModelError, available_model_names, create_processor,
                                supported_scales)
 from pipeline import Frame, Request, LatestRequest, process_pair, resize_for_model
@@ -154,13 +156,13 @@ class ImagePanel(QWidget):
 
     def set_result(self, image: np.ndarray, milliseconds: float, now: float,
                    input_size: tuple[int, int], network_ms: float | None = None,
-                   sequence: int | None = None) -> None:
+                   sequence: int | None = None, *, count_display: bool = True) -> None:
         self.pixels = np.ascontiguousarray(image)
         height, width = self.pixels.shape[:2]
         self.image = QImage(self.pixels.data, width, height, self.pixels.strides[0],
                             QImage.Format.Format_BGR888)
         fps = self.display_fps(now)
-        self._pending_display = True
+        self._pending_display = count_display
         output = f"{width} × {height}"
         suffix = f" — {self.device}" if self.device else ""
         network = milliseconds if network_ms is None else network_ms
@@ -289,6 +291,7 @@ class MainWindow(QMainWindow):
     def __init__(self, model_names: tuple[str, str], scale: int) -> None:
         super().__init__()
         self.closing = False
+        self.recorder = CaptureRecorder()
         self.setMinimumSize(0, 0)
         self.model_names = model_names
         self.scale = scale
@@ -307,12 +310,24 @@ class MainWindow(QMainWindow):
         self.pause_button = QPushButton("Temps réel")
         self.image_button = QPushButton("Image")
         self.sequence_button = QPushButton("Séquence")
+        self.sessions_button = QPushButton("Historique")
+        self.sessions_button.clicked.connect(self.open_capture_history)
+        self.stop_button = QPushButton("Arrêter")
+        self.stop_button.clicked.connect(self.stop_capture)
+        self.record_rate = QComboBox()
+        for label, interval in (("1 capture / 5 s", 5.0), ("1 capture / s", 1.0),
+                                ("2 captures / s", 0.5), ("5 captures / s", 0.2)):
+            self.record_rate.addItem(label, interval)
+        self.record_rate.setCurrentIndex(1)
+        self.record_rate.setToolTip("Fréquence d'enregistrement des originaux")
+        self.record_rate.currentIndexChanged.connect(
+            lambda: setattr(self.recorder, "interval", self.record_rate.currentData()))
         self.models_button = QPushButton("Modèles")
         self.play_button = QPushButton("Lecture")
-        self.previous_button = QPushButton("<")
-        self.previous_button.setToolTip("Image précédente")
-        self.next_button = QPushButton(">")
-        self.next_button.setToolTip("Image suivante")
+        self.previous_button = QPushButton("Précédent")
+        self.previous_button.setToolTip("Charger le fichier précédent de la séquence")
+        self.next_button = QPushButton("Suivant")
+        self.next_button.setToolTip("Charger le fichier suivant de la séquence")
         self.restart_button = QPushButton("Début")
         self.playback_rate = QComboBox()
         self.playback_rate.addItems(["5 FPS", "10 FPS", "15 FPS", "30 FPS", "60 FPS"])
@@ -350,7 +365,7 @@ class MainWindow(QMainWindow):
         source_row.addWidget(QLabel("Jeu :"))
         source_row.addWidget(self.url, 1)
         for widget in (open_button, firefox_button, self.pause_button, self.image_button,
-                       self.sequence_button):
+                       self.sequence_button, self.sessions_button, self.stop_button):
             source_row.addWidget(widget)
 
         comparison_row = QHBoxLayout()
@@ -363,11 +378,36 @@ class MainWindow(QMainWindow):
         self.resolution.setToolTip("Résolution de traitement")
         comparison_row.addWidget(self.capture_rate)
         self.capture_rate.setToolTip("Fréquence de capture")
+        comparison_row.addWidget(self.record_rate)
         comparison_row.addWidget(more_button)
         controls_layout = QVBoxLayout()
         controls_layout.setContentsMargins(0, 0, 0, 0)
         controls_layout.addLayout(source_row)
         controls_layout.addLayout(comparison_row)
+
+        self.history = ResultHistory()
+        self.history_entry: SequenceResult | None = None
+        self.history_previous_button = QPushButton("◀ Précédente")
+        self.history_next_button = QPushButton("Suivante ▶")
+        self.history_slider = QSlider(Qt.Orientation.Horizontal)
+        self.history_slider.setToolTip("Parcourir les comparaisons déjà calculées")
+        self.history_counter = QLabel("Image 0 / 0")
+        self.return_live_button = QPushButton("Retour au direct")
+        self.return_live_button.setToolTip("Afficher le dernier résultat et suivre les suivants")
+        self.history_previous_button.clicked.connect(lambda: self.move_history(-1))
+        self.history_next_button.clicked.connect(lambda: self.move_history(1))
+        self.history_slider.valueChanged.connect(self.show_history_frame)
+        self.history_slider.sliderPressed.connect(
+            lambda: self.show_history_frame(self.history_slider.value()))
+        self.return_live_button.clicked.connect(self.return_to_live)
+        history_row = QHBoxLayout()
+        history_row.addWidget(QLabel("Historique :"))
+        history_row.addWidget(self.history_previous_button)
+        history_row.addWidget(self.history_slider, 1)
+        history_row.addWidget(self.history_next_button)
+        history_row.addWidget(self.history_counter)
+        history_row.addWidget(self.return_live_button)
+        controls_layout.addLayout(history_row)
 
         self.left = ImagePanel(f"{model_names[0]} ×{scale}")
         self.right = ImagePanel(f"{model_names[1]} ×{scale}")
@@ -378,6 +418,9 @@ class MainWindow(QMainWindow):
         bottom = QWidget()
         results = QHBoxLayout(bottom)
         results.setContentsMargins(0, 0, 0, 0)
+        self.saved_original = ImagePanel("Originale")
+        self.saved_original.hide()
+        results.addWidget(self.saved_original)
         results.addWidget(self.left)
         results.addWidget(self.right)
         splitter = QSplitter(Qt.Orientation.Vertical)
@@ -439,6 +482,7 @@ class MainWindow(QMainWindow):
         self.fps_timer = QTimer(self)
         self.fps_timer.timeout.connect(self._update_metrics)
         self.fps_timer.start(250)
+        self._update_history_controls()
         self._dispatch()
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
         QTimer.singleShot(0, lambda: splitter.setSizes([max(1, self.height() // 3),
@@ -480,6 +524,9 @@ class MainWindow(QMainWindow):
     def _invalidate(self):
         self.generation += 1
         self.requests.clear()
+        self.history.clear()
+        self.history_entry = None
+        self._update_history_controls()
         self.last_comparison = None
         self.last_displayed_sequence = None
         self.fixed_first = self.fixed_second = None
@@ -490,6 +537,7 @@ class MainWindow(QMainWindow):
             panel.pixels = None
             panel.finished.clear()
             panel.fps_value = 0.0
+            panel._pending_display = False
             panel.update()
         self.displayed_frames = (None, None)
 
@@ -501,6 +549,9 @@ class MainWindow(QMainWindow):
     def _load_models(self, selection):
         self._release_models()
         names, scale = selection
+        if server_url():
+            self.processors = RemotePair(names, scale)
+            return "loaded", selection
         loaded = []
         try:
             for name in names:
@@ -514,7 +565,7 @@ class MainWindow(QMainWindow):
 
     def _release_models(self):
         previous, self.processors = self.processors, None
-        for processor in previous or ():
+        for processor in ((previous,) if isinstance(previous, RemotePair) else previous or ()):
             processor.close()
 
     def _dispatch(self):
@@ -553,6 +604,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             self.status.setText(f"Traitement interrompu : {exc}")
             self.timer.stop()
+            self.recorder.stop()
             self.requests.clear()
             self.models_button.setEnabled(True)
             if self.model_change is not None:
@@ -560,11 +612,13 @@ class MainWindow(QMainWindow):
             return
         if kind == "loaded":
             self.models_button.setEnabled(True)
-            for panel, processor in zip((self.left, self.right), self.processors):
+            processors = ((self.processors, self.processors) if isinstance(self.processors, RemotePair)
+                          else self.processors)
+            for panel, processor in zip((self.left, self.right), processors):
                 panel.device = f"{processor.device} / {'FP16' if processor.use_half else 'FP32'}"
             devices = " / ".join(panel.device for panel in (self.left, self.right))
             notice = " CUDA indisponible : exécution CPU lente." if any(
-                processor.device == "cpu" for processor in self.processors) else ""
+                processor.device == "cpu" for processor in processors) else ""
             self.status.setText(f"Modèles prêts : {devices}.{notice}")
             if not self.sync_mode:
                 self.timer.start(self._capture_interval())
@@ -573,21 +627,68 @@ class MainWindow(QMainWindow):
         else:
             request = result.request
             current = request.generation == self.generation
+            if current and not request.fixed:
+                self._remember_comparison(result)
             if self.sync_mode and not self.sequence_playing and self.latest_frame is not None:
                 current = current and request.frame.sequence == self.latest_frame.sequence
             if current:
-                self._show_comparison(result)
+                self.last_comparison = result
+                if self.history_entry is None:
+                    self._show_comparison(result)
+            self._update_history_controls()
+        self._dispatch()
+
+    def stop_capture(self):
+        self.recorder.stop()
+        self.saved_original.hide()
+        self.source_active = False
+        self.timer.stop()
+        self.sync_mode = True
+        self.sequence_playing = False
+        self.play_button.setText("Lecture")
+        self.pause_button.setText("Reprendre le temps réel")
+        self.generation += 1
+        self.requests.clear()
+
+    def open_capture_history(self):
+        from PySide6.QtWidgets import QInputDialog
+        self.stop_capture()
+        sessions = self.recorder.sessions()
+        if not sessions:
+            self.status.setText("Aucune session enregistrée.")
+            return
+        name, ok = QInputDialog.getItem(self, "Historique", "Session :",
+                                       [p.name for p in sessions], 0, False)
+        if not ok:
+            return
+        common = sorted(set(supported_scales("U-Net")) & set(supported_scales("SPAN")))
+        if not common:
+            self.status.setText("Poids U-Net et SPAN compatibles indisponibles.")
+            return
+        scale = self.scale if self.scale in common else common[0]
+        self.model_names, self.scale = ("U-Net", "SPAN"), scale
+        self.model_change = (self.model_names, scale)
+        self.left.set_title(f"U-Net ×{scale}")
+        self.right.set_title(f"SPAN ×{scale}")
+        self.setWindowTitle("Sup-Eirb — U-Net / SPAN")
+        self.models_button.setEnabled(False)
+        self._open_sequence_folder(self.recorder.root / name)
+        self.saved_original.show()
         self._dispatch()
 
     def open_sequence(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Ouvrir une séquence d'images")
         if not folder:
             return
+        self._open_sequence_folder(folder)
+
+    def _open_sequence_folder(self, folder):
         try:
             reader = SequenceReader(folder)
         except ValueError as exc:
             self.status.setText(str(exc))
             return
+        self.stop_capture()
         self._stop_external()
         self._invalidate()
         self.latest_frame = None
@@ -627,18 +728,21 @@ class MainWindow(QMainWindow):
     def next_sequence_frame(self) -> None:
         if self.sequence_reader is None:
             return
+        self.return_to_live()
         self.sequence_index = min(self.sequence_index + 1, len(self.sequence_reader.paths) - 1)
         self._show_sequence_frame()
 
     def previous_sequence_frame(self) -> None:
         if self.sequence_reader is None:
             return
+        self.return_to_live()
         self.sequence_index = max(0, self.sequence_index - 1)
         self._show_sequence_frame()
 
     def restart_sequence(self) -> None:
         if self.sequence_reader is None:
             return
+        self.return_to_live()
         self.sequence_index = 0
         self._show_sequence_frame()
 
@@ -647,6 +751,7 @@ class MainWindow(QMainWindow):
         if not address:
             self.status.setText("Saisissez une adresse http:// ou https://.")
             return
+        self.stop_capture()
         self._stop_external()
         self._invalidate()
         self.latest_frame = None
@@ -659,6 +764,7 @@ class MainWindow(QMainWindow):
         self.source_stack.setCurrentWidget(self.game)
         self.welcome.hide()
         self.game.show()
+        self.recorder.start()
         self.game.open(address)
 
     def open_firefox(self) -> None:
@@ -689,7 +795,9 @@ class MainWindow(QMainWindow):
                 self.show()
                 if region is None:
                     return
+            self.stop_capture()
             self.external = FirefoxCapture(window, region)
+            self.recorder.start()
             self._invalidate()
             self.latest_frame = None
             self.sync_mode = False
@@ -713,6 +821,7 @@ class MainWindow(QMainWindow):
         if image is None:
             self.status.setText("Image impossible à ouvrir.")
             return
+        self.stop_capture()
         self._stop_external()
         self._invalidate()
         self.fixed_mode = True
@@ -729,15 +838,23 @@ class MainWindow(QMainWindow):
         self.status.setText("Calcul de l'image fixe…")
         self._schedule_workers(self.latest_frame)
 
+    def _display_pair(self, frame, images, milliseconds, network_ms, size, *, count_display=True):
+        self.last_displayed_sequence = frame
+        self.displayed_frames = (frame, frame)
+        now = time.perf_counter()
+        for panel, image, elapsed, network in zip((self.left, self.right), images,
+                                                  milliseconds, network_ms):
+            panel.set_result(image, elapsed, now, size, network, frame,
+                             count_display=count_display)
+
     def _show_comparison(self, result):
         request = result.request
         self.last_comparison = result
-        self.last_displayed_sequence = request.frame.sequence
-        self.displayed_frames = (request.frame.sequence, request.frame.sequence)
-        now = time.perf_counter()
-        for panel, image, elapsed, network in zip((self.left, self.right), result.images,
-                                                   result.milliseconds, result.network_ms):
-            panel.set_result(image, elapsed, now, request.size, network, request.frame.sequence)
+        if server_url():
+            self.saved_original.show()
+            self.saved_original.set_static(request.frame.image, "Originale")
+        self._display_pair(request.frame.sequence, result.images, result.milliseconds,
+                           result.network_ms, request.size)
         if request.fixed:
             self.fixed_first, self.fixed_second = result.images
             self.fixed_size = request.size
@@ -748,6 +865,91 @@ class MainWindow(QMainWindow):
             self.status.setText(f"Référence recadrée : {result.reference.shape[1]}×{result.reference.shape[0]} | "
                                 f"Écart entre modèles : MAE {mae:.2f}, max {maximum}, {different:.2f}% différents.")
         self._update_metrics()
+
+    def _remember_comparison(self, result):
+        # Seulement les tableaux CPU utiles, sans source originale ni tenseur GPU.
+        low = result.low_resolution
+        if isinstance(low.base, np.ndarray) and low.base.nbytes > low.nbytes:
+            # Un recadrage contigu peut encore retenir tout le tableau avant recadrage.
+            low = low.copy()
+        self.history.add(SequenceResult(
+            frame=result.request.frame.sequence, filename=result.request.frame.filename,
+            result_1=result.images[0], result_2=result.images[1],
+            time_1_ms=result.milliseconds[0], time_2_ms=result.milliseconds[1],
+            low_resolution=low,
+            network_1_ms=result.network_ms[0], network_2_ms=result.network_ms[1],
+            total_ms=result.total_ms))
+
+    def _update_history_controls(self):
+        entries = list(self.history)
+        count = len(entries)
+        index = count - 1 if self.history_entry is None else next(
+            (i for i, entry in enumerate(entries) if entry.frame == self.history_entry.frame), -1)
+        blocked = self.history_slider.blockSignals(True)
+        self.history_slider.setRange(0, max(0, count - 1))
+        self.history_slider.setValue(max(0, index))
+        self.history_slider.blockSignals(blocked)
+        self.history_slider.setEnabled(count > 0)
+        self.history_previous_button.setEnabled(index > 0)
+        self.history_next_button.setEnabled(count > 0 and index < count - 1)
+        self.return_live_button.setEnabled(self.history_entry is not None and count > 0)
+        self.return_live_button.setText("Dernier résultat" if self.sequence_mode else "Retour au direct")
+        if self.history_entry is not None and index < 0:
+            self.history_counter.setText(f"Image conservée · {count} récentes")
+        else:
+            self.history_counter.setText(f"Image {index + 1} / {count}")
+        entry = self.history_entry or (entries[-1] if entries else None)
+        self.history_counter.setToolTip(
+            f"Frame source {entry.frame}" + (f" — {entry.filename}" if entry.filename else "")
+            if entry is not None else "Aucune comparaison enregistrée")
+
+    def show_history_frame(self, index):
+        entries = list(self.history)
+        if not 0 <= index < len(entries):
+            return
+        # Une référence conserve l'image consultée même après son éviction des 100 dernières.
+        self.history_entry = entries[index]
+        self._show_history_entry(self.history_entry)
+        self._update_history_controls()
+
+    def move_history(self, offset):
+        entries = list(self.history)
+        index = len(entries) - 1 if self.history_entry is None else next(
+            (i for i, entry in enumerate(entries) if entry.frame == self.history_entry.frame), -1)
+        self.show_history_frame(index + offset)
+
+    def _show_history_entry(self, entry):
+        height, width = entry.low_resolution.shape[:2]
+        self._display_pair(entry.frame, (entry.result_1, entry.result_2),
+                           (entry.time_1_ms, entry.time_2_ms),
+                           (entry.network_1_ms, entry.network_2_ms), (width, height),
+                           count_display=False)
+        if server_url():
+            self.saved_original.set_static(entry.low_resolution, "Entrée originale des modèles")
+        if self.saved_original.isVisible() and self.sequence_mode and self.sequence_reader is not None:
+            match = next((i for i, path in enumerate(self.sequence_reader.paths)
+                          if path.name == entry.filename), None)
+            if match is not None:
+                self.sequence_index = match
+                self._sequence_loaded_index = None
+                self._show_sequence_frame()
+        if self.sequence_mode:
+            self.original_panel.set_static(entry.low_resolution,
+                                           f"Entrée basse résolution — frame {entry.frame}")
+        self._update_metrics()
+
+    def return_to_live(self):
+        if self.history_entry is None:
+            return
+        self.history_entry = None
+        entries = list(self.history)
+        if entries:
+            self._show_history_entry(entries[-1])
+        if self.sequence_mode and self.latest_frame is not None:
+            self.original_panel.set_static(
+                self.latest_frame.image,
+                f"Frame {self.sequence_index + 1}/{len(self.sequence_reader.paths)}")
+        self._update_history_controls()
 
     def change_zoom(self, multiplier: float) -> None:
         self.zoom = max(1.0, min(8.0, self.zoom * multiplier))
@@ -830,9 +1032,12 @@ class MainWindow(QMainWindow):
             if kind == "sequence":
                 if index == self.sequence_index:
                     self._sequence_loaded_index = (generation, index)
-                    self.original_panel.set_static(image, f"Frame {index + 1}/{len(self.sequence_reader.paths)}")
-                    self._accept_capture(image)
-            elif not self.sync_mode:
+                    if self.history_entry is None:
+                        self.original_panel.set_static(image, f"Frame {index + 1}/{len(self.sequence_reader.paths)}")
+                    self.saved_original.set_static(image, f"Originale — {index + 1}/{len(self.sequence_reader.paths)}")
+                    if self.history_entry is None:
+                        self._accept_capture(image, self.sequence_reader.paths[index].name)
+            elif not self.sync_mode and self.source_active:
                 self._accept_capture(image)
         if self.sequence_mode and (generation != self.generation or index != self.sequence_index):
             self._show_sequence_frame()
@@ -850,10 +1055,12 @@ class MainWindow(QMainWindow):
         if image is not None:
             self._accept_capture(image)
 
-    def _accept_capture(self, image):
+    def _accept_capture(self, image, filename=""):
         now = time.perf_counter()
+        if not self.sequence_mode and self.source_active and not self.sync_mode:
+            self.recorder.offer(image, now)
         self.sequence += 1
-        self.latest_frame = Frame(image, self.sequence, now)
+        self.latest_frame = Frame(image, self.sequence, now, filename)
         self.capture_times.append(now)
         self._schedule_workers(self.latest_frame)
 
@@ -871,11 +1078,17 @@ class MainWindow(QMainWindow):
         capture_fps = ((len(self.capture_times) - 1) / max(now - self.capture_times[0], 1e-6)
                        if len(self.capture_times) > 1 else 0.0)
         first, second = self.left.display_fps(now), self.right.display_fps(now)
-        lot = f" | Paire : {self.last_comparison.total_ms:.1f} ms" if self.last_comparison else ""
+        comparison = self.history_entry or self.last_comparison
+        lot = f" | Paire : {comparison.total_ms:.1f} ms" if comparison else ""
+        mode = "historique" if self.history_entry is not None else (
+            "synchronisé" if self.sync_mode else "temps réel")
+        if self.recorder.error:
+            self.status.setText(f"Enregistrement interrompu : {self.recorder.error}")
+            self.recorder.stop()
         self.metrics.setText(f"Capture réelle : {capture_fps:.1f} FPS | "
                              f"Affichage : {first:.2f} / {second:.2f} FPS | "
                              f"Frame : {self.last_displayed_sequence} | "
-                             f"Mode : {'synchronisé' if self.sync_mode else 'temps réel'}{lot}")
+                             f"Mode : {mode}{lot}")
 
     def toggle_sync(self) -> None:
         if self.fixed_mode:
@@ -886,6 +1099,9 @@ class MainWindow(QMainWindow):
             return
         if self.sync_mode:
             self.sync_mode = False
+            self.source_active = True
+            if self.recorder.session is None:
+                self.recorder.start()
             self.sync_frame = None
             self.pause_button.setText("Pause / Comparer la même image")
             self.status.setText("Mode temps réel actif.")
@@ -895,6 +1111,7 @@ class MainWindow(QMainWindow):
             self._capture_and_schedule()
         if self.latest_frame is None:
             return
+        self.recorder.stop()
         self.sync_mode = True
         self.sync_frame = self.latest_frame
         self.timer.stop()
@@ -916,6 +1133,7 @@ class MainWindow(QMainWindow):
         if self.closing:
             return
         self.closing = True
+        self.recorder.close()
         self.status.setText("Libération des modèles…")
         self.timer.stop()
         self.fps_timer.stop()
@@ -931,7 +1149,8 @@ class MainWindow(QMainWindow):
         self._close_timer.start(25)
 
     def _finish_close(self):
-        if not self._release_future.done() or not self._capture_stopped.done():
+        if (not self._release_future.done() or not self._capture_stopped.done()
+                or self.recorder.worker.is_alive()):
             return
         self._close_timer.stop()
         self.game.close()
