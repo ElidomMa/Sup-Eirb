@@ -88,6 +88,11 @@ def wrap_recurrent(source, path):
     model = onnx.load(source)
     g = model.graph
     state = next(i for i in g.input if i.name == "state")
+    state.name = "h_prev"  # Core ML (ML Program) refuse une entrée nommée « state »
+    for node in g.node:
+        for k, name in enumerate(node.input):
+            if name == "state":
+                node.input[k] = "h_prev"
     nodes = (_bgr8_to_nchw_rgb("pre", "bgr8", "x") + _bgr8_to_nchw_rgb("prev", "previous8", "previous")
              + list(g.node) + _nchw_rgb_to_bgr8("y", "out8"))
     next_state = next(o for o in g.output if o.name == "next_state")

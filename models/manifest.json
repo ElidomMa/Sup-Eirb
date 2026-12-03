@@ -108,8 +108,8 @@
       "license": "équipe Sup-Eirb",
       "description": "Sup-EirbNet fast x2, itération 180000, validation PSNR-Y 35.42 dB",
       "io": "bgr8",
-      "size": 608322,
-      "sha256": "5784fd4ce872eb0af868f4a4c2e5dd03bab9d9c95e590a7f5b32bcee155274e9",
+      "size": 608325,
+      "sha256": "b474bad1ab94f03b15a6cef8532f954a0bcc75812f35a4a9525de54d86469caa",
       "url": ""
     },
     {
@@ -122,8 +122,8 @@
       "license": "équipe Sup-Eirb",
       "description": "Sup-EirbNet fast x3, itération 180000, validation PSNR-Y 30.28 dB",
       "io": "bgr8",
-      "size": 620084,
-      "sha256": "7f53d53f416301a5fdbbd6eef080132f48daa0681a8c5058d2b2d3e267b6ddbf",
+      "size": 620087,
+      "sha256": "9fce714c7cdae353a7a9d80494c1c099682c063988f9f500d1a1d1ec26a2d25c",
       "url": ""
     },
     {
@@ -136,8 +136,8 @@
       "license": "équipe Sup-Eirb",
       "description": "Sup-EirbNet fast x4, itération 170000, validation PSNR-Y 28.36 dB",
       "io": "bgr8",
-      "size": 636550,
-      "sha256": "790860ddc4611cac08d83b7c331deb82717d40cac058e41974c85b9b62f257c0",
+      "size": 636553,
+      "sha256": "1197c48b9b7e9f03c6a94145459a84e2dbea3831154ca7fa6d556f3018fc1897",
       "url": ""
     },
     {
@@ -150,8 +150,8 @@
       "license": "équipe Sup-Eirb",
       "description": "Sup-EirbNet quality x2, itération 180000, validation PSNR-Y 35.93 dB",
       "io": "bgr8",
-      "size": 1471906,
-      "sha256": "ba7d32e2800d31c4a2fcf697e03f8b908b80854451edfc473aa807dacc648fbb",
+      "size": 1471909,
+      "sha256": "8a1e61711f5b714c5cc7d3a56fccfe387cbee7c894b4cc1d11b67c5c621dbf24",
       "url": ""
     },
     {
@@ -164,8 +164,8 @@
       "license": "équipe Sup-Eirb",
       "description": "Sup-EirbNet quality x3, itération 125000, validation PSNR-Y 30.50 dB",
       "io": "bgr8",
-      "size": 1495308,
-      "sha256": "acc8787e2df396ecfda3ca4e09dba9a0c4c42c5148df4e9b46c68beb6d4cd755",
+      "size": 1495311,
+      "sha256": "bc884c7707903f95ebfb4e6b45afd91727ece5845232d6d91de87da765c59e6a",
       "url": ""
     },
     {
@@ -178,8 +178,8 @@
       "license": "équipe Sup-Eirb",
       "description": "Sup-EirbNet tiny x2, itération 120000, validation PSNR-Y 34.62 dB",
       "io": "bgr8",
-      "size": 164232,
-      "sha256": "dc2bdcbdf35e4b7041dd9c837d352342ef9676ee0391db6b27bba8ab32098570",
+      "size": 164235,
+      "sha256": "dca6e4698e827311511404c4fd177d15ec86c2e65de5d14cb3ddfab5bedf307a",
       "url": ""
     },
     {
@@ -192,8 +192,8 @@
       "license": "équipe Sup-Eirb",
       "description": "Sup-EirbNet tiny x3, itération 185000, validation PSNR-Y 29.84 dB",
       "io": "bgr8",
-      "size": 172152,
-      "sha256": "c2361134efb33cc86f6f8b0079980502357751fefd7237666106735a3ca89800",
+      "size": 172155,
+      "sha256": "a302e735e73da38bf70f93aa9a62a15613a48f35571bd5f44ab0f318652ac790",
       "url": ""
     },
     {
@@ -206,8 +206,8 @@
       "license": "équipe Sup-Eirb",
       "description": "Sup-EirbNet tiny x4, itération 70000, validation PSNR-Y 27.92 dB",
       "io": "bgr8",
-      "size": 183244,
-      "sha256": "128fb456c73cfd2f089386ac6c566b8719675b45e88c87bc43fc006a3b5861f7",
+      "size": 183247,
+      "sha256": "a7cbe2df7843d6ad57b148f421169b93b2b2d2398531ec5108967a0857f6b6ef",
       "url": ""
     },
     {

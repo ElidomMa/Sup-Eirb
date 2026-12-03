@@ -564,6 +564,9 @@ class SupEirbEngine(OnnxEngine):
         self.shape = None
         self.previous = self.state = None
         self.device_type = {"CUDAExecutionProvider": "cuda"}.get(self.provider, "cpu")
+        # « h_prev » : Core ML (ML Program) refuse une entrée nommée « state ».
+        names = {i.name for i in self.session.get_inputs()}
+        self.state_name = "h_prev" if "h_prev" in names else "state"
 
     def reset(self):
         self.shape = self.previous = self.state = None
@@ -585,7 +588,7 @@ class SupEirbEngine(OnnxEngine):
         binding = self.session.io_binding()
         binding.bind_ortvalue_input("bgr8" if bgr8 else "x", x)
         binding.bind_ortvalue_input("previous8" if bgr8 else "previous", self.previous)
-        binding.bind_ortvalue_input("state", self.state)
+        binding.bind_ortvalue_input(self.state_name, self.state)
         binding.bind_output("out8" if bgr8 else "y", "cpu")
         binding.bind_output("next_state", self.device_type, 0)
         network = time.perf_counter()
