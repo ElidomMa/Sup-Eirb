@@ -141,6 +141,8 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--minutes", type=float, default=10)
     parser.add_argument("--game", choices=("supertuxkart", "supertux"), default="supertuxkart")
+    parser.add_argument("--size", default="640x360", help="résolution source (fenêtre du jeu)")
+    parser.add_argument("--no-checks", action="store_true", help="sans contrôles clavier (session verrouillée)")
     parser.add_argument("--method", default="ESPCN")
     parser.add_argument("--scale", type=int, default=2)
     parser.add_argument("--backend", default="cuda")
@@ -164,6 +166,9 @@ def main():
     window.games.insert(0, race)
     window.game_combo.insertItem(0, race.name)
     window.game_combo.setCurrentIndex(0)
+    width, height = map(int, args.size.split("x"))
+    window.input_width.setValue(width)
+    window.input_height.setValue(height)
 
     results, beats = [], []
     last_beat = [time.perf_counter()]
@@ -206,7 +211,8 @@ def main():
             time.sleep(0.001)
 
     report = {"date": time.strftime("%Y-%m-%d %H:%M:%S"), "log": str(log_path),
-              "spec": f"{args.method} x{args.scale} ({args.backend})"}
+              "spec": f"{args.method} x{args.scale} ({args.backend})", "source": args.size,
+              "jeu": args.game}
     sampler = GpuSampler(os.getpid())
     from Xlib import X, XK, display as xdisplay
     from Xlib.ext import xtest
@@ -238,9 +244,10 @@ def main():
         pump(1)
         if not window.play.active:
             raise RuntimeError("Mode jeu non activé.")
-        report["controles"] = interactive_checks(window, d, key, pump, play_set_frame, frozen,
-                                                 args.method)
-        print(json.dumps(report["controles"], ensure_ascii=False), flush=True)
+        if not args.no_checks:
+            report["controles"] = interactive_checks(window, d, key, pump, play_set_frame, frozen,
+                                                     args.method)
+            print(json.dumps(report["controles"], ensure_ascii=False), flush=True)
         sampler.start()
         start_index, start_capture = len(results), window.capture.index
         started = time.perf_counter()
