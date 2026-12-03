@@ -6,7 +6,8 @@ from pathlib import Path
 root = Path(SPECPATH).parent
 datas = [(str(root / "models" / "manifest.json"), "models"),
          (str(root / "models" / "probe.onnx"), "models"),
-         (str(root / "models" / "espcn"), "models/espcn")]
+         (str(root / "models" / "espcn"), "models/espcn"),
+         (str(root / "models" / "supeirbnet"), "models/supeirbnet")]
 hidden = ["desktop.pages", "desktop.backends", "stream_protocol", "remote_inference",
           "super_resolution"]
 if sys.platform.startswith("win"):

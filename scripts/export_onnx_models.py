@@ -113,20 +113,51 @@ def export_checkpoint(checkpoint: Path, output: Path) -> dict:
     cfg = state["config"]
     model = build_model(cfg["model"], cfg["scale"], **cfg.get("overrides", {}))
     model.load_state_dict(state.get("ema") or state["model"])
-    variant = cfg["model"].split("-", 1)[1]
-    path = output / f"supeirbnet_{variant}_x{cfg['scale']}.onnx"
-    export_onnx(model, path)
-    report = verify(model, path, frames=4)
-    if report["max_abs_diff"] > 1e-3:
-        raise SystemExit(f"{path.name} : écart ONNX/PyTorch {report['max_abs_diff']:.2e}")
-    print(f"{path.name}: écart max {report['max_abs_diff']:.1e} (4 images, état récurrent)")
+    scale = cfg["scale"]
     recurrent = isinstance(model, SupEirbNet)
+    if recurrent:
+        variant = cfg["model"].split("-", 1)[1]
+        method = f"Sup-EirbNet {variant.capitalize()}"
+        tag = variant
+        if cfg.get("overrides"):  # ablation : nom distinct du modèle complet
+            tag = f"{variant}_{checkpoint.parent.name}"
+            method += f" ({checkpoint.parent.name})"
+        path = output / f"supeirbnet_{tag}_x{scale}.onnx"
+        export_onnx(model, path)
+        report = verify(model, path, frames=4)
+        error = report["max_abs_diff"]
+        detail = "4 images, état récurrent"
+    else:  # référence réentraînée (ESPCN, FSRCNN) : graphe RGB simple x -> y
+        name = cfg["model"].lower()
+        method = f"{name.upper()} (réentraîné)"
+        path = output / f"{name}_retrained_x{scale}.onnx"
+        model = model.eval()
+
+        class Plain(torch.nn.Module):
+            def __init__(self, net):
+                super().__init__()
+                self.net = net
+
+            def forward(self, x):
+                return self.net(x)[0]
+
+        plain = Plain(model)
+        x = torch.rand(1, 3, 72, 120)
+        torch.onnx.export(plain, x, str(path), input_names=["x"], output_names=["y"],
+                          opset_version=17, dynamic_axes={"x": {2: "h", 3: "w"},
+                                                          "y": {2: "H", 3: "W"}}, dynamo=False)
+        with torch.no_grad():
+            error = check(path, plain(x), {"x": x})
+        detail = "image aléatoire 120×72"
+    if error > 1e-3:
+        raise SystemExit(f"{path.name} : écart ONNX/PyTorch {error:.2e}")
+    print(f"{path.name}: écart max {error:.1e} ({detail})")
     metrics = state.get("metrics", {})
-    return {"id": path.stem.replace("_", "-"), "method": f"Sup-EirbNet {variant.capitalize()}",
-            "scale": cfg["scale"], "file": path.name, "kind": "recurrent" if recurrent else "rgb",
+    return {"id": path.stem.replace("_", "-"), "method": method,
+            "scale": scale, "file": path.name, "kind": "recurrent" if recurrent else "rgb",
             "memory": max(1, model.config.memory) if recurrent else 0,
             "license": "équipe Sup-Eirb",
-            "description": f"Sup-EirbNet {variant} x{cfg['scale']}, itération {state.get('step')}, "
+            "description": f"{method} x{scale}, itération {state.get('step')}, "
                            f"validation PSNR-Y {metrics.get('psnr', float('nan')):.2f} dB"}
 
 
@@ -151,8 +182,8 @@ def main():
         path = output / entry["file"]
         entry.update(size=path.stat().st_size, sha256=sha256(path), url="")
         entries[entry["id"]] = entry
-    for entry in entries.values():  # ESPCN est fourni avec l'application
-        if args.release_url and not entry["file"].startswith("espcn/"):
+    for entry in entries.values():  # ESPCN et Sup-EirbNet sont fournis avec l'application
+        if args.release_url and not entry["file"].startswith(("espcn/", "supeirbnet/")):
             entry["url"] = f"{args.release_url.rstrip('/')}/{entry['file']}"
     manifest["models"] = sorted(entries.values(), key=lambda e: (e["method"], e["scale"]))
     args.manifest.parent.mkdir(parents=True, exist_ok=True)
