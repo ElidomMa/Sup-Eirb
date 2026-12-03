@@ -54,11 +54,8 @@ def onnxruntime():
     import onnxruntime as ort
     ort.set_default_logger_severity(3)  # erreurs seulement (sondes de fournisseurs bruyantes)
     from desktop import gpu_pack
-    if gpu_pack.installed() and hasattr(ort, "preload_dlls"):
-        try:  # pack GPU NVIDIA téléchargé par l'utilisateur (application installée)
-            ort.preload_dlls(directory=str(gpu_pack.pack_dir()))
-        except Exception:
-            pass
+    if gpu_pack.installed():  # pack GPU NVIDIA téléchargé par l'utilisateur (application installée)
+        gpu_pack.preload()
     if hasattr(ort, "preload_dlls"):
         try:
             ort.preload_dlls()  # bibliothèques CUDA/cuDNN des paquets nvidia-* si présentes

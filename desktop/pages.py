@@ -165,11 +165,11 @@ class ModelsPage(QWidget):
         if not gpu_pack.supported():
             return
         if gpu_pack.installed():
-            self.pack_label.setText("Accélération GPU NVIDIA (CUDA 12, cuDNN 9) : installée — "
+            self.pack_label.setText("Accélération GPU NVIDIA (CUDA 13, cuDNN 9) : installée — "
                                     f"active : {'oui' if hardware.gpu_available() else 'redémarrez Sup-Eirb'}")
             self.pack_button.setText("Supprimer le pack GPU")
         else:
-            self.pack_label.setText("Accélération GPU NVIDIA : non installée (≈ 2,2 Go, "
+            self.pack_label.setText("Accélération GPU NVIDIA : non installée (≈ 1,1 Go à télécharger, "
                                     "bibliothèques officielles NVIDIA depuis PyPI).")
             self.pack_button.setText("Installer le pack GPU NVIDIA")
 
