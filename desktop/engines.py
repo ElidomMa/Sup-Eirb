@@ -1,10 +1,12 @@
 """Méthodes de super-résolution disponibles pour l'application desktop.
 
-Les modèles entraînés de l'équipe (U-Net, SPAN, EDSR) sont chargés par les
-adaptateurs existants (``super_resolution.create_processor``).  ESPCN x2 est
-exécuté avec ONNX Runtime.  Chaque moteur est chargé une seule fois et mis en
-cache par le worker d'inférence ; aucun facteur n'est simulé par un
-redimensionnement ultérieur.
+Tous les modèles s'exécutent avec ONNX Runtime (fichiers décrits par
+``models/manifest.json``, voir ``desktop/model_registry.py``) sur le meilleur
+fournisseur validé : CUDA, DirectML, Core ML, OpenVINO ou CPU
+(``desktop/hardware.py``).  PyTorch n'est plus nécessaire ; s'il est installé
+(poste de développement), les poids PyTorch de l'équipe restent utilisables en
+repli quand l'ONNX correspondant n'est pas installé.  Chaque moteur est chargé
+une seule fois ; aucun facteur n'est simulé par un redimensionnement ultérieur.
 """
 
 from __future__ import annotations
@@ -17,21 +19,27 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 import json
 
+import sys
+
 import cv2
 import numpy as np
 
 import super_resolution
 from super_resolution import ModelError
+from desktop import hardware, model_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 ESPCN_ONNX = ROOT / "models" / "espcn" / "ESPCN_x2.onnx"
 DEFAULT_REMOTE_URL = "http://127.0.0.1:18000"
 REMOTE_MAX_INPUT = (640, 360)
 
-METHODS = ("Original", "Bicubique", "U-Net", "ESPCN", "SPAN", "EDSR")
+SUPEIRBNET = ("Sup-EirbNet Tiny", "Sup-EirbNet Fast", "Sup-EirbNet Quality")
+METHODS = ("Original", "Bicubique", "ESPCN", "U-Net", "SPAN", "EDSR") + SUPEIRBNET
 TRAINED = ("U-Net", "SPAN", "EDSR")
+# « cuda » désigne le GPU local quel que soit le fournisseur ONNX Runtime retenu
+# (CUDA, DirectML, Core ML, OpenVINO) : la clé est conservée pour les réglages existants.
 BACKENDS = ("cuda", "cpu", "remote")
-BACKEND_LABELS = {"cuda": "GPU local (CUDA)", "cpu": "CPU", "remote": "Serveur DeepEIRB"}
+BACKEND_LABELS = {"cuda": "GPU local", "cpu": "CPU", "remote": "Serveur DeepEIRB"}
 
 
 @dataclass(frozen=True)
@@ -52,6 +60,15 @@ class EngineSpec:
 # --------------------------------------------------------------------------
 
 def cuda_available() -> bool:
+    """Un GPU local est utilisable par ONNX Runtime (vérifié par une vraie inférence)."""
+    return hardware.gpu_available()
+
+
+def cuda_name() -> str:
+    return hardware.gpu_name()
+
+
+def _torch_cuda() -> bool:
     try:
         import torch
     except ImportError:
@@ -59,24 +76,25 @@ def cuda_available() -> bool:
     return torch.cuda.is_available()
 
 
-def cuda_name() -> str:
-    import torch
-    return torch.cuda.get_device_name(0)
+def _torch_weights(method: str) -> tuple[int, ...]:
+    if method not in TRAINED or os.environ.get("SUP_EIRB_NO_TORCH"):
+        return ()
+    try:
+        import torch  # noqa: F401  (repli de développement uniquement)
+    except ImportError:
+        return ()
+    return tuple(scale for scale in (2, 3, 4)
+                 if super_resolution._weight_path(method, scale).is_file()
+                 and super_resolution._weight_path(method, scale).stat().st_size > 0)
 
 
 def local_scales(method: str) -> tuple[int, ...]:
-    """Facteurs dont les poids existent réellement sur ce poste."""
+    """Facteurs dont un modèle est réellement installé sur ce poste."""
     if method == "Original":
         return (1,)
     if method == "Bicubique":
         return (2, 3, 4)
-    if method == "ESPCN":
-        return (2,) if ESPCN_ONNX.is_file() else ()
-    if method in TRAINED:
-        return tuple(scale for scale in (2, 3, 4)
-                     if super_resolution._weight_path(method, scale).is_file()
-                     and super_resolution._weight_path(method, scale).stat().st_size > 0)
-    return ()
+    return tuple(sorted(set(model_registry.installed_scales(method)) | set(_torch_weights(method))))
 
 
 def scales_for(method: str, backend: str, remote_info: dict | None = None) -> tuple[int, ...]:
@@ -147,15 +165,15 @@ _cuda_limited = False
 
 def limit_cuda_memory():
     global _cuda_limited
-    if not _cuda_limited and cuda_available():
+    if not _cuda_limited and _torch_cuda():
         import torch
         torch.cuda.set_per_process_memory_fraction(CUDA_MEMORY_FRACTION, 0)
         _cuda_limited = True
 
 
 def release_cuda_cache():
-    if cuda_available():
-        import torch
+    torch = sys.modules.get("torch")  # seulement si le repli PyTorch a été chargé
+    if torch is not None and torch.cuda.is_available():
         torch.cuda.empty_cache()
 
 
@@ -259,27 +277,9 @@ class EspcnEngine(Engine):
     def __init__(self, spec):
         if spec.scale != 2 or not ESPCN_ONNX.is_file():
             raise ModelError("ESPCN n'est disponible qu'en x2 (models/espcn/ESPCN_x2.onnx).")
-        try:
-            import onnxruntime as ort
-        except ImportError as exc:
-            raise ModelError("onnxruntime est requis pour ESPCN.") from exc
-        if spec.backend == "cuda":
-            if hasattr(ort, "preload_dlls"):
-                ort.preload_dlls()  # bibliothèques CUDA/cuDNN des paquets pip
-            # Arène bornée : la mémoire du jeu reste disponible.
-            providers = [("CUDAExecutionProvider", {"arena_extend_strategy": "kSameAsRequested",
-                                                    "gpu_mem_limit": 768 * 2**20})]
-        else:
-            providers = ["CPUExecutionProvider"]
-        options = ort.SessionOptions()
-        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        self.session = ort.InferenceSession(str(ESPCN_ONNX), options, providers=providers)
-        active = self.session.get_providers()[0]
-        if spec.backend == "cuda" and not active.startswith("CUDA"):
-            raise ModelError("ONNX Runtime n'a pas pu activer CUDA pour ESPCN.")
+        self.session, self.provider = open_session(ESPCN_ONNX, spec.backend)
         self.spec = spec
-        self.device = ("CUDA (ONNX Runtime)" if active.startswith("CUDA")
-                       else "CPU (ONNX Runtime)")
+        self.device = device_label(self.provider)
         self.input_name = self.session.get_inputs()[0].name
         self.output_name = self.session.get_outputs()[0].name
 
@@ -291,7 +291,8 @@ class EspcnEngine(Engine):
         network = time.perf_counter()
         y = self.session.run([self.output_name], {self.input_name: luminance[None, :, :, None]})[0]
         network_ms = (time.perf_counter() - network) * 1000
-        y = cv2.convertScaleAbs(y[0, 0], alpha=255.0)  # arrondi + saturation en une passe
+        # convertScaleAbs prend la valeur absolue : les valeurs négatives sont d'abord ramenées à 0.
+        y = cv2.convertScaleAbs(np.maximum(y[0, 0], 0), alpha=255.0)
         height, width = image.shape[:2]
         chroma = cv2.resize(ycc[:, :, 1:], (width * 2, height * 2), interpolation=cv2.INTER_LINEAR)
         output = cv2.cvtColor(np.dstack((y, chroma)), cv2.COLOR_YCrCb2BGR)
@@ -467,6 +468,119 @@ class RemoteStreamEngine(Engine):
             pass
 
 
+def open_session(path, backend: str):
+    """Session ONNX Runtime sur le fournisseur demandé, sans repli silencieux."""
+    ort = hardware.onnxruntime()
+    provider = hardware.gpu_provider() if backend == "cuda" else "CPUExecutionProvider"
+    if provider is None:
+        raise ModelError("Aucun GPU utilisable par ONNX Runtime : choisissez le backend CPU.")
+    options = ort.SessionOptions()
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    if provider == "CPUExecutionProvider":
+        options.intra_op_num_threads = max(1, (os.cpu_count() or 2) - 1)
+    session = ort.InferenceSession(str(path), options, providers=hardware.provider_options(provider))
+    active = session.get_providers()[0]
+    if active != provider:
+        raise ModelError(f"ONNX Runtime n'a pas pu activer {hardware.PROVIDER_LABELS[provider]}.")
+    return session, provider
+
+
+def device_label(provider: str) -> str:
+    name = hardware.PROVIDER_LABELS.get(provider, provider)
+    if provider == "CPUExecutionProvider":
+        return "CPU (ONNX Runtime)"
+    return f"{hardware.gpu_name()} ({name})"
+
+
+def _to_nchw(image: np.ndarray) -> np.ndarray:
+    """BGR uint8 HWC -> RGB float32 NCHW dans [0, 1], en une passe OpenCV."""
+    return cv2.dnn.blobFromImage(image, 1 / 255, swapRB=True)
+
+
+def _to_bgr(output: np.ndarray, height: int, width: int) -> np.ndarray:
+    hwc = np.maximum(output[0, :, :height, :width].transpose(1, 2, 0), 0)  # copie contiguë, ≥ 0
+    # convertScaleAbs arrondit et sature à 255 ; le passage par 0 évite sa valeur absolue.
+    return cv2.cvtColor(cv2.convertScaleAbs(hwc, alpha=255.0), cv2.COLOR_RGB2BGR)
+
+
+class OnnxEngine(Engine):
+    """Modèle RGB (1,3,H,W) -> (1,3,sH,sW) : U-Net, SPAN, EDSR exportés en ONNX."""
+
+    def __init__(self, spec: EngineSpec, entry: model_registry.ModelEntry):
+        path = entry.local_path()
+        if path is None:
+            raise ModelError(f"{spec.label} n'est pas installé : ouvrez le gestionnaire de modèles.")
+        self.spec, self.entry = spec, entry
+        self.session, self.provider = open_session(path, spec.backend)
+        self.device = device_label(self.provider)
+        self.input = self.session.get_inputs()[0].name
+
+    def _padded(self, image):
+        pad = self.entry.pad
+        height, width = image.shape[:2]
+        if not pad:
+            return image
+        bottom, right = (-height) % pad, (-width) % pad
+        if bottom or right:
+            image = cv2.copyMakeBorder(image, 0, bottom, 0, right, cv2.BORDER_REFLECT_101)
+        return image
+
+    def process(self, image):
+        started = time.perf_counter()
+        height, width = image.shape[:2]
+        blob = _to_nchw(self._padded(image))
+        network = time.perf_counter()
+        output = self.session.run(None, {self.input: blob})[0]
+        network_ms = (time.perf_counter() - network) * 1000
+        result = _to_bgr(output, height * self.spec.scale, width * self.spec.scale)
+        return result, {"inference_ms": (time.perf_counter() - started) * 1000,
+                        "network_ms": network_ms}
+
+    def close(self):
+        self.session = None
+
+
+class SupEirbEngine(OnnxEngine):
+    """Sup-EirbNet : l'image précédente et l'état récurrent restent sur le GPU entre deux appels."""
+
+    def __init__(self, spec, entry):
+        super().__init__(spec, entry)
+        self.memory = max(1, entry.memory)
+        self.shape = None
+        self.previous = self.state = None
+        self.device_type = {"CUDAExecutionProvider": "cuda"}.get(self.provider, "cpu")
+
+    def reset(self):
+        self.shape = self.previous = self.state = None
+
+    def process(self, image):
+        ort = hardware.onnxruntime()
+        started = time.perf_counter()
+        height, width = image.shape[:2]
+        if self.shape != (height, width):  # nouvelle taille : mémoire temporelle remise à zéro
+            self.reset()
+            self.shape = (height, width)
+        x = ort.OrtValue.ortvalue_from_numpy(_to_nchw(image), self.device_type, 0)
+        if self.state is None:
+            self.state = ort.OrtValue.ortvalue_from_numpy(
+                np.zeros((1, self.memory, height, width), np.float32), self.device_type, 0)
+            self.previous = x
+        binding = self.session.io_binding()
+        binding.bind_ortvalue_input("x", x)
+        binding.bind_ortvalue_input("previous", self.previous)
+        binding.bind_ortvalue_input("state", self.state)
+        binding.bind_output("y", "cpu")
+        binding.bind_output("next_state", self.device_type, 0)
+        network = time.perf_counter()
+        self.session.run_with_iobinding(binding)
+        outputs = binding.get_outputs()
+        network_ms = (time.perf_counter() - network) * 1000
+        self.previous, self.state = x, outputs[1]  # restent sur le périphérique
+        result = _to_bgr(outputs[0].numpy(), height * self.spec.scale, width * self.spec.scale)
+        return result, {"inference_ms": (time.perf_counter() - started) * 1000,
+                        "network_ms": network_ms}
+
+
 def create_engine(spec: EngineSpec, remote_url: str = DEFAULT_REMOTE_URL,
                   remote_options: dict | None = None) -> Engine:
     if spec.method == "Original":
@@ -479,11 +593,18 @@ def create_engine(spec: EngineSpec, remote_url: str = DEFAULT_REMOTE_URL,
             return RemoteStreamEngine(spec, remote_url, **(remote_options or {}))
         return RemoteEngine(spec, remote_url)  # ancien serveur : HTTP /infer
     if spec.backend == "cuda" and not cuda_available():
-        raise ModelError("CUDA indisponible : choisissez le backend CPU.")
+        raise ModelError("Aucun GPU utilisable : choisissez le backend CPU.")
     if spec.method == "ESPCN":
         return EspcnEngine(spec)
-    if spec.method in TRAINED:
-        return TorchEngine(spec)
+    entry = model_registry.find(spec.method, spec.scale)
+    if entry is not None and entry.installed:
+        return SupEirbEngine(spec, entry) if entry.kind == "recurrent" else OnnxEngine(spec, entry)
+    if spec.method in TRAINED and spec.scale in _torch_weights(spec.method):
+        if spec.backend == "cuda" and not _torch_cuda():
+            raise ModelError("PyTorch sans CUDA : installez le modèle ONNX ou choisissez le CPU.")
+        return TorchEngine(spec)  # repli de développement (PyTorch installé)
+    if spec.method in METHODS:
+        raise ModelError(f"{spec.label} n'est pas installé : ouvrez le gestionnaire de modèles.")
     raise ModelError(f"Méthode inconnue : {spec.method}.")
 
 
@@ -515,7 +636,7 @@ class EngineCache:
         while len(self.engines) > self.capacity:
             self.engines.pop(next(iter(self.engines))).close()
             evicted = True
-        gpu = [s for s in self.engines if s.backend == "cuda" and s.method in TRAINED + ("ESPCN",)]
+        gpu = [s for s in self.engines if s.backend == "cuda" and s.method not in ("Original", "Bicubique")]
         for spec in gpu[:max(0, len(gpu) - self.gpu_capacity)]:
             self.engines.pop(spec).close()
             evicted = True

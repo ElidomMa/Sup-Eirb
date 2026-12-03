@@ -75,7 +75,7 @@ class OfficialESPCN(torch.nn.Module):
             ycc = cv2.cvtColor(bgr, cv2.COLOR_BGR2YCrCb)
             y = self.session.run(None, {self.session.get_inputs()[0].name:
                                         (ycc[:, :, 0:1].astype(np.float32) / 255)[None]})[0]
-            y = cv2.convertScaleAbs(y[0, 0], alpha=255.0)
+            y = cv2.convertScaleAbs(np.maximum(y[0, 0], 0), alpha=255.0)  # pas de valeur absolue
             h, w = bgr.shape[:2]
             chroma = cv2.resize(ycc[:, :, 1:], (w * 2, h * 2), interpolation=cv2.INTER_LINEAR)
             out = cv2.cvtColor(np.dstack((y, chroma)), cv2.COLOR_YCrCb2BGR)
