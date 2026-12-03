@@ -243,9 +243,22 @@ existants sont en cours de recalcul avec le protocole corrigé.
 
 Sup-EirbNet dépasse ESPCN et la bicubique avec un nombre de paramètres comparable et
 donne la meilleure fidélité du HUD ; U-Net et SPAN (60 à 80× plus de paramètres) restent
-meilleurs en PSNR/LPIPS. Sur entrée de type jeu (rendu centré), Tiny et Fast perdent
-peu (31,86 et 32,57 dB) ; la comparaison avec les modèles existants sur ce protocole est
-en attente.
+meilleurs en PSNR/LPIPS. Sur entrée de type jeu (rendu centré, protocole corrigé), même ensemble de test :
+
+| Modèle | Paramètres | PSNR-Y | LPIPS ↓ | Scintillement ↓ | PSNR HUD |
+|---|---|---|---|---|---|
+| Bicubique | — | 31,53 | 0,192 | 4,44 | 15,82 |
+| ESPCN (officiel) | 27 k | 32,18 | 0,149 | 4,51 | 15,90 |
+| U-Net (équipe) | 3,0 M | 32,27 | 0,114 | 4,27 | 16,25 |
+| SPAN (équipe) | 2,6 M | 32,19 | **0,076** | 4,24 | 17,32 |
+| Sup-EirbNet Tiny | 37 k | 31,86 | 0,119 | 4,30 | 19,17 |
+| **Sup-EirbNet Fast** | 147 k | **32,57** | 0,114 | **4,22** | **19,62** |
+
+Sur images de jeu, Fast obtient le meilleur PSNR et la meilleure fidélité du HUD avec
+18 à 20× moins de paramètres que U-Net et SPAN ; SPAN reste le meilleur en qualité
+perceptuelle (LPIPS) ; Tiny est derrière ESPCN. Les écarts de scintillement sont faibles :
+aucun gain de stabilité temporelle n'est démontré à ce stade (à vérifier par l'ablation
+« sans mémoire »). Résultats bruts : `results/` sur DeepEIRB.
 
 ### Mécanique d'entraînement
 

@@ -157,7 +157,7 @@ def main():
     window.show()
     if args.game == "supertuxkart":
         stk = next(g for g in games.builtin_games() if g.name == "SuperTuxKart")
-        race = games.Game("SuperTuxKart (course)", stk.command + ["-R", "--laps=99", "--numkarts=4"],
+        race = games.Game("SuperTuxKart (course)", stk.command + ["-R", "--laps=999", "--numkarts=4"],
                           stk.window_class, stk.size_args, stk.flatpak_id, builtin=True)
         drive, turns = "Up", ("Left", "Right")
     else:
@@ -250,13 +250,15 @@ def main():
             print(json.dumps(report["controles"], ensure_ascii=False), flush=True)
         sampler.start()
         start_index, start_capture = len(results), window.capture.index
+        capture_ref = window.capture
         started = time.perf_counter()
         rss_start = rss_mib()
         key(drive, True)
         turn = 0
         while time.perf_counter() - started < args.minutes * 60:
             if window.process is None or not window.process.running():
-                raise RuntimeError("Le jeu s'est arrêté pendant le test.")
+                report["arret_du_jeu_s"] = round(time.perf_counter() - started, 1)
+                break  # mesures conservées jusqu'à l'arrêt (fin de course, fermeture)
             turn += 1
             side = turns[turn % 2]
             key(side, True)
@@ -278,7 +280,7 @@ def main():
             "fps_moyen": round(len(rows) / elapsed, 2),
             "fps_min_1s": int(per_second.min()), "fps_p5_1s": percentile(per_second, 5),
             "secondes_sous_30fps": int((per_second < 30).sum()),
-            "fps_capture": round((window.capture.index - start_capture) / elapsed, 2),
+            "fps_capture": round(((window.capture or capture_ref).index - start_capture) / elapsed, 2),
             "latence_sr_ms_mediane": percentile(latencies, 50),
             "latence_sr_ms_p95": percentile(latencies, 95),
             "latence_affichage_ms_mediane": percentile(shown, 50),
@@ -295,7 +297,7 @@ def main():
             "enregistrement": {"ecrites": window.recorder.written,
                                "ignorees": window.recorder.dropped,
                                "erreur": window.recorder.error},
-            "jeu_toujours_actif": window.process.running(),
+            "jeu_toujours_actif": bool(window.process and window.process.running()),
         })
         print(json.dumps(report, indent=2, ensure_ascii=False), flush=True)
         # Secours : serveur injoignable -> bicubique, sans arrêter le jeu ni l'application.
