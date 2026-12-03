@@ -83,8 +83,15 @@ class XClientMessageEvent(ctypes.Structure):
                 ("format", c_int), ("data", c_long * 5)]
 
 
+class XPropertyEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int),
+                ("display", c_void_p), ("window", Window), ("atom", Atom),
+                ("time", c_ulong), ("state", c_int)]
+
+
 class XEvent(ctypes.Union):
     _fields_ = [("type", c_int), ("xkey", XKeyEvent), ("xclient", XClientMessageEvent),
+                ("xproperty", XPropertyEvent),
                 ("pad", c_long * 24)]
 
 
@@ -151,6 +158,12 @@ else:
         ("XNextEvent", c_int, [c_void_p, ctypes.POINTER(XEvent)]),
         ("XSendEvent", c_int, [c_void_p, Window, c_int, c_long, ctypes.POINTER(XEvent)]),
         ("XRaiseWindow", c_int, [c_void_p, Window]),
+        ("XCreateSimpleWindow", Window, [c_void_p, Window, c_int, c_int, c_uint, c_uint, c_uint,
+                                         c_ulong, c_ulong]),
+        ("XDestroyWindow", c_int, [c_void_p, Window]),
+        ("XChangeProperty", c_int, [c_void_p, Window, Atom, Atom, c_int, c_int, c_void_p, c_int]),
+        ("XWindowEvent", c_int, [c_void_p, Window, c_long, ctypes.POINTER(XEvent)]),
+        ("XSetInputFocus", c_int, [c_void_p, Window, c_int, c_ulong]),
         ("XMoveResizeWindow", c_int, [c_void_p, Window, c_int, c_int, c_uint, c_uint]),
     ]:
         function = getattr(xlib, name)
@@ -195,6 +208,7 @@ KeyPress = 2
 ClientMessage = 33
 ControlMask, LockMask, Mod2Mask = 1 << 2, 1 << 1, 1 << 4
 SubstructureRedirectMask, SubstructureNotifyMask = 1 << 20, 1 << 19
+PropertyChangeMask, PropModeAppend = 1 << 22, 2
 IPC_PRIVATE, IPC_CREAT, IPC_RMID = 0, 0o1000, 0
 
 
@@ -321,19 +335,43 @@ class X11Connection:
                 result.append(info)
         return result
 
+    def server_time(self) -> int:
+        """Horodatage courant du serveur X (écriture vide d'une propriété, ICCCM §2.1)."""
+        helper = xlib.XCreateSimpleWindow(self.display, self.root, -10, -10, 1, 1, 0, 0, 0)
+        try:
+            xlib.XSelectInput(self.display, helper, PropertyChangeMask)
+            xlib.XChangeProperty(self.display, helper, self.atom("_SUP_EIRB_TIME"),
+                                 self.atom("STRING"), 8, PropModeAppend, None, 0)
+            event = XEvent()
+            xlib.XWindowEvent(self.display, helper, PropertyChangeMask, ctypes.byref(event))
+            return int(event.xproperty.time)
+        finally:
+            xlib.XDestroyWindow(self.display, helper)
+            xlib.XFlush(self.display)
+
     def activate(self, window: int) -> None:
-        """Demande au gestionnaire de fenêtres de donner le focus au jeu."""
+        """Donne le focus clavier au jeu par le gestionnaire de fenêtres (EWMH).
+
+        L'horodatage doit être réel : GNOME/Mutter ignore une demande d'horodatage 0
+        (prévention du vol de focus).  Source 2 = outil de type « pager ».
+        """
+        timestamp = self.server_time()
         event = XEvent()
         event.xclient.type = ClientMessage
         event.xclient.send_event = 1
         event.xclient.window = window
         event.xclient.message_type = self.atom("_NET_ACTIVE_WINDOW")
         event.xclient.format = 32
-        event.xclient.data[0] = 2  # source : outil de type « pager »
-        event.xclient.data[1] = 0
+        event.xclient.data[0] = 2
+        event.xclient.data[1] = timestamp
+        event.xclient.data[2] = 0
         xlib.XSendEvent(self.display, self.root, 0,
                         SubstructureRedirectMask | SubstructureNotifyMask, ctypes.byref(event))
         xlib.XFlush(self.display)
+
+    def active_window(self) -> int:
+        values, fmt, _ = self._property(self.root, "_NET_ACTIVE_WINDOW")
+        return int(values[0]) if fmt == 32 and values else 0
 
     def move_resize(self, window: int, x: int, y: int, width: int, height: int) -> None:
         xlib.XMoveResizeWindow(self.display, window, x, y, width, height)

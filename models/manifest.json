@@ -12,7 +12,7 @@
       "description": "EDSR x2 (poids de l'équipe)",
       "size": 5494590,
       "sha256": "a77328af565f875f7c465e0ac8bea596ed40ab86d1ebbfb99b25b2fbc1a63d17",
-      "url": ""
+      "url": "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/edsr_x2.onnx"
     },
     {
       "id": "edsr-x3",
@@ -25,7 +25,7 @@
       "description": "EDSR x3 (poids de l'équipe)",
       "size": 6233150,
       "sha256": "5d3285f1e01b1aac30321f797856bb66429da8d3d6b86680654b8e0ade4caa5a",
-      "url": ""
+      "url": "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/edsr_x3.onnx"
     },
     {
       "id": "edsr-x4",
@@ -38,7 +38,7 @@
       "description": "EDSR x4 (poids de l'équipe)",
       "size": 6085916,
       "sha256": "ecdacc3ffc77b0877693b634ea1cf13944bb9d23d5953ee860b55e520ed98b08",
-      "url": ""
+      "url": "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/edsr_x4.onnx"
     },
     {
       "id": "espcn-x2",
@@ -64,7 +64,7 @@
       "description": "SPAN x2 (poids de l'équipe)",
       "size": 1939033,
       "sha256": "05dc7dccd9d2b37d962afd2a713ab54021b5bb6a226c1f398e8e48586f4858c0",
-      "url": ""
+      "url": "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/span_x2.onnx"
     },
     {
       "id": "span-x3",
@@ -77,7 +77,7 @@
       "description": "SPAN x3 (poids de l'équipe)",
       "size": 1967174,
       "sha256": "6da9a944d9464911fa6a81d8fd1cec1dc63fdd0ebd30b28ab5658797329f7c87",
-      "url": ""
+      "url": "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/span_x3.onnx"
     },
     {
       "id": "span-x4",
@@ -90,7 +90,7 @@
       "description": "SPAN x4 (poids de l'équipe)",
       "size": 2006571,
       "sha256": "54567c9b2da2fe20494e46df401bd70f874ff3db82fa14c2a58fbbd89c022268",
-      "url": ""
+      "url": "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/span_x4.onnx"
     },
     {
       "id": "unet-x2",
@@ -103,7 +103,7 @@
       "description": "U-Net x2 (poids de l'équipe)",
       "size": 12066604,
       "sha256": "5a428870045b73715a9d085e2bf9d78ee3b41fb8079f7a70b1813217873a5666",
-      "url": ""
+      "url": "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/unet_x2.onnx"
     },
     {
       "id": "unet-x3",
@@ -116,7 +116,7 @@
       "description": "U-Net x3 (poids de l'équipe)",
       "size": 12083946,
       "sha256": "81b5aa24cd40676900b73f74ba67139b1088ef26d4f9e18a2fd42bfbcee79980",
-      "url": ""
+      "url": "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/unet_x3.onnx"
     },
     {
       "id": "unet-x4",
@@ -129,7 +129,7 @@
       "description": "U-Net x4 (poids de l'équipe)",
       "size": 12108224,
       "sha256": "3ce9e9ebaa4342c96aa341fd8369aa4b53e60ae6f5fd3ac70d706c6ae1841c77",
-      "url": ""
+      "url": "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/unet_x4.onnx"
     }
   ]
 }

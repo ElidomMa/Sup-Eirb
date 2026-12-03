@@ -378,7 +378,8 @@ class HistoryTab(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self, remote_url: str):
         super().__init__()
-        self.setWindowTitle("Sup-Eirb — super-résolution de jeux en temps réel")
+        from desktop import __version__
+        self.setWindowTitle(f"Sup-Eirb {__version__} — super-résolution de jeux en temps réel")
         self.setStyleSheet(STYLE)
         self.remote_url = remote_url
         self.session_kind = session_type()
@@ -1179,7 +1180,8 @@ def self_test(window) -> dict:
     from desktop.engines import create_engine, local_scales
     from stream_protocol import validation_image
     image = validation_image()[:180, :320].copy()
-    report = {"platform": sys.platform, "frozen": bool(getattr(sys, "frozen", False)),
+    from desktop import __version__
+    report = {"version": __version__, "platform": sys.platform, "frozen": bool(getattr(sys, "frozen", False)),
               "torch_loaded": "torch" in sys.modules, "pages": list(window.pages),
               "backend": window.backend.name, "hardware": hardware.describe(), "models": []}
     ok = True

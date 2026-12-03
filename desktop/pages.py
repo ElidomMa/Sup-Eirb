@@ -151,6 +151,9 @@ class ModelsPage(QWidget):
         self.download_button.clicked.connect(self.download)
         remove = QPushButton("Supprimer")
         remove.clicked.connect(self.remove)
+        online = QPushButton("Rechercher de nouveaux modèles")
+        online.clicked.connect(self.refresh_online)
+        row.addWidget(online)
         row.addStretch(1)
         row.addWidget(remove)
         row.addWidget(self.download_button)
@@ -201,6 +204,14 @@ class ModelsPage(QWidget):
                       entry.license, entry.description]
             for column, value in enumerate(values):
                 self.table.setItem(row, column, QTableWidgetItem(value))
+
+    def refresh_online(self):
+        try:
+            count = model_registry.refresh_online()
+            self.window.set_status(f"Catalogue en ligne : {count} modèle(s).")
+        except Exception as exc:
+            self.window.set_status(f"Catalogue en ligne indisponible : {exc}")
+        self.refresh()
 
     def _selected(self):
         row = self.table.currentRow()

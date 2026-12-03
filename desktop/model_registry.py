@@ -61,12 +61,40 @@ class ModelEntry:
         return self.local_path() is not None
 
 
-def load_manifest(path: Path = MANIFEST) -> list[ModelEntry]:
+# Manifeste en ligne (ressource de la GitHub Release) : de nouveaux modèles, comme
+# Sup-EirbNet une fois entraîné, deviennent disponibles sans réinstaller l'application.
+REMOTE_MANIFEST = os.environ.get(
+    "SUP_EIRB_MANIFEST_URL",
+    "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/manifest.json")
+
+
+def _read(path: Path) -> list[dict]:
     try:
-        data = json.loads(path.read_text())
+        return json.loads(path.read_text()).get("models", [])
     except (OSError, ValueError):
         return []
-    return [ModelEntry(**item) for item in data.get("models", [])]
+
+
+def load_manifest(path: Path = MANIFEST) -> list[ModelEntry]:
+    """Manifeste fourni avec l'application, complété par le dernier manifeste en ligne."""
+    entries = {item["id"]: item for item in _read(path)}
+    if path == MANIFEST:
+        for item in _read(user_models_dir() / "manifest-online.json"):
+            entries[item["id"]] = item
+    fields = ModelEntry.__dataclass_fields__
+    return [ModelEntry(**{k: v for k, v in item.items() if k in fields}) for item in entries.values()]
+
+
+def refresh_online(timeout: float = 10) -> int:
+    """Télécharge le manifeste en ligne ; retourne le nombre de modèles qu'il décrit."""
+    request = Request(REMOTE_MANIFEST, headers={"User-Agent": "Sup-Eirb-model-manager"})
+    with urlopen(request, timeout=timeout) as response:
+        data = json.loads(response.read())
+    if not isinstance(data.get("models"), list):
+        raise RuntimeError("Manifeste en ligne invalide.")
+    target = user_models_dir() / "manifest-online.json"
+    target.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+    return len(data["models"])
 
 
 def find(method: str, scale: int, entries: list[ModelEntry] | None = None) -> ModelEntry | None:

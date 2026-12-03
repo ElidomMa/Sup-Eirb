@@ -69,10 +69,78 @@ def rss_mib():
     return 0.0
 
 
+def interactive_checks(window, d, key, pump, overlay_set_frame, frozen, method):
+    """Focus, souris confinée, absence de boucle de capture, jeu réactif, SR on/off."""
+    from Xlib import X
+    from Xlib.ext import xtest
+    from desktop.x11 import X11Connection
+    checks = {}
+    game = window.game_window
+    focus = d.get_input_focus().focus
+    focus_id = focus.id if hasattr(focus, "id") else int(focus)
+    chain, w = set(), d.create_resource_object("window", focus_id)
+    try:
+        while w and w.id != d.screen().root.id:
+            chain.add(w.id)
+            w = w.query_tree().parent
+    except Exception:
+        pass
+    checks["focus_clavier_au_jeu"] = game.xid in chain or focus_id == game.xid
+    connection = X11Connection()
+    x, y, width, height = window.play.game_rect
+    inside = True
+    for dx, dy in ((4000, 0), (0, 4000), (-4000, 0), (0, -4000)):
+        xtest.fake_input(d, X.MotionNotify, detail=1, x=dx, y=dy)
+        d.sync()
+        pump(0.1)
+        px, py = connection.pointer()
+        inside &= x <= px < x + width and y <= py < y + height
+    checks["souris_confinee_au_jeu"] = bool(inside)
+    under = d.screen().root.query_pointer().child
+    checks["fenetre_sous_le_pointeur"] = hex(under.id) if under else None
+    connection.close()
+    # Boucle de capture : la surcouche affiche du magenta pur pendant 1,5 s ; aucune image
+    # capturée du jeu ne doit en contenir.
+    magenta = np.zeros((window.play.overlay.widget.height(), window.play.overlay.widget.width(), 3), np.uint8)
+    magenta[:, :] = (255, 0, 255)
+    frozen[0] = True
+    overlay_set_frame(magenta, "")
+    pump(0.3)
+    worst, seen, end = 0.0, 0, time.time() + 1.5
+    while time.time() < end:
+        pump(0.02)
+        frame = window.last_frame
+        if frame is not None:
+            image = frame.image
+            share = float(np.mean((image[:, :, 0] > 230) & (image[:, :, 1] < 30) & (image[:, :, 2] > 230)))
+            worst, seen = max(worst, share), seen + 1
+    frozen[0] = False
+    checks["boucle_de_capture"] = {"images_verifiees": seen, "part_max_magenta": round(worst, 5),
+                                   "absente": worst < 0.001}
+    # Le jeu réagit aux touches réelles (XTest) : les images capturées changent.
+    before = window.last_frame.image.copy()
+    key("Escape", True); pump(0.08); key("Escape", False); pump(1.0)
+    after = window.last_frame.image.copy()
+    key("Escape", True); pump(0.08); key("Escape", False); pump(1.0)  # referme le menu
+    checks["jeu_reactif_au_clavier"] = float(np.mean(np.abs(after.astype(np.int16) - before))) > 1.0
+    # SR on/off pendant le jeu : vrai raccourci global Ctrl+F6.
+    def ctrl_f6():
+        key("Control_L", True); key("F6", True); pump(0.05); key("F6", False); key("Control_L", False)
+        pump(1.5)
+        return window.last_result.spec.method if window.last_result else None
+    off = ctrl_f6()
+    on = ctrl_f6()
+    checks["sr_on_off"] = {"apres_premier_appui": off, "apres_second_appui": on,
+                           "ok": off == "Original" and on == method}
+    checks["mode_jeu_toujours_actif"] = window.play.active
+    return checks
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--minutes", type=float, default=10)
+    parser.add_argument("--game", choices=("supertuxkart", "supertux"), default="supertuxkart")
     parser.add_argument("--method", default="ESPCN")
     parser.add_argument("--scale", type=int, default=2)
     parser.add_argument("--backend", default="cuda")
@@ -85,9 +153,14 @@ def main():
     app = QApplication([])
     window = MainWindow(args.remote)
     window.show()
-    stk = next(g for g in games.builtin_games() if g.name == "SuperTuxKart")
-    race = games.Game("SuperTuxKart (course)", stk.command + ["-R", "--laps=99", "--numkarts=4"],
-                      stk.window_class, stk.size_args, stk.flatpak_id, builtin=True)
+    if args.game == "supertuxkart":
+        stk = next(g for g in games.builtin_games() if g.name == "SuperTuxKart")
+        race = games.Game("SuperTuxKart (course)", stk.command + ["-R", "--laps=99", "--numkarts=4"],
+                          stk.window_class, stk.size_args, stk.flatpak_id, builtin=True)
+        drive, turns = "Up", ("Left", "Right")
+    else:
+        race = next(g for g in games.builtin_games() if g.name == "SuperTux")
+        drive, turns = "Right", ("space", "Up")  # carte du monde / niveau : avancer, sauter
     window.games.insert(0, race)
     window.game_combo.insertItem(0, race.name)
     window.game_combo.setCurrentIndex(0)
@@ -105,7 +178,11 @@ def main():
     displayed = []
     play_set_frame = window.play.set_frame
 
+    frozen = [False]
+
     def on_display(image, hud=""):
+        if frozen[0]:
+            return  # test de boucle de capture : la surcouche garde l'image de contrôle
         if window.last_result is not None:
             displayed.append((time.perf_counter(),
                               (time.perf_counter() - window.last_result.frame.captured_at) * 1000))
@@ -161,23 +238,26 @@ def main():
         pump(1)
         if not window.play.active:
             raise RuntimeError("Mode jeu non activé.")
+        report["controles"] = interactive_checks(window, d, key, pump, play_set_frame, frozen,
+                                                 args.method)
+        print(json.dumps(report["controles"], ensure_ascii=False), flush=True)
         sampler.start()
         start_index, start_capture = len(results), window.capture.index
         started = time.perf_counter()
         rss_start = rss_mib()
-        key("Up", True)
+        key(drive, True)
         turn = 0
         while time.perf_counter() - started < args.minutes * 60:
             if window.process is None or not window.process.running():
                 raise RuntimeError("Le jeu s'est arrêté pendant le test.")
             turn += 1
-            side = ("Left", "Right")[turn % 2]
+            side = turns[turn % 2]
             key(side, True)
             pump(0.4)
             key(side, False)
             pump(1.2)
         elapsed = time.perf_counter() - started
-        key("Up", False)
+        key(drive, False)
         sampler.stop.set()
         rows = results[start_index:]
         times = np.array([r[0] for r in rows])
