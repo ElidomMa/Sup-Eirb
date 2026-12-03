@@ -226,8 +226,26 @@ Versions exactes enregistrées dans `runs/*/run_info.json`.
    `runs/_obsolete_point_decentre`) ont été relancés ; leurs mesures ne sont pas
    utilisées.
 
-Les résultats d'évaluation seront ajoutés ici lorsque les entraînements seront
-terminés (`scripts/deepeirb/evaluate_all.sh`).
+### Premiers résultats (ensemble de TEST DIV2K 0851–0900, ×2, sortie 1280×720)
+
+Mesurés après entraînement uniquement (sélection du modèle sur la validation).
+Dégradation bicubique classique ; les lignes « rendu de jeu » des modèles
+existants sont en cours de recalcul avec le protocole corrigé.
+
+| Modèle | Paramètres | PSNR-Y | SSIM | LPIPS ↓ | PSNR HUD |
+|---|---|---|---|---|---|
+| Bicubique | — | 31,37 | 0,8865 | 0,220 | 15,72 |
+| ESPCN (officiel) | 27 k | 31,85 | 0,8900 | 0,185 | 15,77 |
+| **Sup-EirbNet Tiny** | 37 k | **32,23** | 0,9117 | 0,139 | **21,71** |
+| **Sup-EirbNet Fast** | 147 k | **32,87** | 0,9173 | 0,138 | **21,94** |
+| U-Net (équipe) | 3,0 M | 33,28 | 0,9193 | 0,127 | 16,68 |
+| SPAN (équipe) | 2,6 M | 34,76 | 0,9350 | 0,094 | 20,01 |
+
+Sup-EirbNet dépasse ESPCN et la bicubique avec un nombre de paramètres comparable et
+donne la meilleure fidélité du HUD ; U-Net et SPAN (60 à 80× plus de paramètres) restent
+meilleurs en PSNR/LPIPS. Sur entrée de type jeu (rendu centré), Tiny et Fast perdent
+peu (31,86 et 32,57 dB) ; la comparaison avec les modèles existants sur ce protocole est
+en attente.
 
 ### Mécanique d'entraînement
 

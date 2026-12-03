@@ -123,6 +123,7 @@ def evaluate(model, files, scale, size, degradation_name, device, lpips_model=No
     rows = {"psnr": [], "ssim": [], "lpips": [], "gmsd": []}
     for path in files:
         hr = center_crop(cv2.imread(str(path)), width, height)
+        hr = hr[:height // scale * scale, :width // scale * scale]  # ×3 : 640, 1280 non divisibles
         lr = degradation.apply(hr, params)
         x = to_tensor(lr).unsqueeze(0).to(device)
         target = to_tensor(hr).unsqueeze(0).to(device)
