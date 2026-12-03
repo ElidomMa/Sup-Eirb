@@ -29,8 +29,11 @@ from torch.utils.data import DataLoader, Dataset
 # ----------------------------------------------------------------------------
 class DIV2K(Dataset):
     def __init__(self, root, split, scale, patch=48, repeat=1, n_max=None):
-        hr_dir = os.path.join(root, split, "HR")
-        lr_dir = os.path.join(root, split, f"LR_X{scale}")
+        data_dir = os.path.join(root, split)
+        if not os.path.isdir(data_dir):
+            data_dir = os.path.join(root, split.capitalize())
+        hr_dir = os.path.join(data_dir, "HR")
+        lr_dir = os.path.join(data_dir, f"LR_X{scale}")
         self.hr = sorted(glob.glob(os.path.join(hr_dir, "*.png")))[:n_max]
         self.lr = [os.path.join(lr_dir, os.path.basename(p).replace(".png", f"x{scale}.png"))
                    for p in self.hr]
