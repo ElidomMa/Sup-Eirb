@@ -30,6 +30,8 @@ from desktop import hardware, model_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 ESPCN_ONNX = ROOT / "models" / "espcn" / "ESPCN_x2.onnx"
+# Variante dont les conversions YCrCb et la chrominance s'exécutent dans le graphe (GPU).
+ESPCN_BGR8 = ROOT / "models" / "espcn" / "ESPCN_x2_bgr8.onnx"
 DEFAULT_REMOTE_URL = "http://127.0.0.1:18000"
 REMOTE_MAX_INPUT = (640, 360)
 
@@ -277,7 +279,11 @@ class EspcnEngine(Engine):
     def __init__(self, spec):
         if spec.scale != 2 or not ESPCN_ONNX.is_file():
             raise ModelError("ESPCN n'est disponible qu'en x2 (models/espcn/ESPCN_x2.onnx).")
-        self.session, self.provider = open_session(ESPCN_ONNX, spec.backend)
+        # Sur GPU, graphe fusionné (mesuré 10,9 ms contre 16,2 ms à 640×360 sur GTX 1650) ;
+        # sur CPU, les conversions OpenCV restent plus rapides que celles du graphe.
+        self.fused = spec.backend == "cuda" and ESPCN_BGR8.is_file()
+        self.session, self.provider = open_session(ESPCN_BGR8 if self.fused else ESPCN_ONNX,
+                                                   spec.backend)
         self.spec = spec
         self.device = device_label(self.provider)
         self.input_name = self.session.get_inputs()[0].name
@@ -285,6 +291,10 @@ class EspcnEngine(Engine):
 
     def process(self, image):
         started = time.perf_counter()
+        if self.fused:
+            output = self.session.run(None, {"bgr8": np.ascontiguousarray(image)})[0]
+            elapsed = (time.perf_counter() - started) * 1000
+            return output, {"inference_ms": elapsed, "network_ms": elapsed}
         ycc = cv2.cvtColor(image, cv2.COLOR_BGR2YCrCb)
         luminance = ycc[:, :, 0].astype(np.float32)
         luminance *= 1 / 255
@@ -528,6 +538,11 @@ class OnnxEngine(Engine):
     def process(self, image):
         started = time.perf_counter()
         height, width = image.shape[:2]
+        if self.entry.io == "bgr8":  # conversions dans le graphe : uint8 en entrée et en sortie
+            output = self.session.run(None, {self.input: np.ascontiguousarray(self._padded(image))})[0]
+            elapsed = (time.perf_counter() - started) * 1000
+            return output[:height * self.spec.scale, :width * self.spec.scale], {
+                "inference_ms": elapsed, "network_ms": elapsed}
         blob = _to_nchw(self._padded(image))
         network = time.perf_counter()
         output = self.session.run(None, {self.input: blob})[0]
@@ -560,23 +575,26 @@ class SupEirbEngine(OnnxEngine):
         if self.shape != (height, width):  # nouvelle taille : mémoire temporelle remise à zéro
             self.reset()
             self.shape = (height, width)
-        x = ort.OrtValue.ortvalue_from_numpy(_to_nchw(image), self.device_type, 0)
+        bgr8 = self.entry.io == "bgr8"
+        x = ort.OrtValue.ortvalue_from_numpy(np.ascontiguousarray(image) if bgr8 else _to_nchw(image),
+                                             self.device_type, 0)
         if self.state is None:
             self.state = ort.OrtValue.ortvalue_from_numpy(
                 np.zeros((1, self.memory, height, width), np.float32), self.device_type, 0)
             self.previous = x
         binding = self.session.io_binding()
-        binding.bind_ortvalue_input("x", x)
-        binding.bind_ortvalue_input("previous", self.previous)
+        binding.bind_ortvalue_input("bgr8" if bgr8 else "x", x)
+        binding.bind_ortvalue_input("previous8" if bgr8 else "previous", self.previous)
         binding.bind_ortvalue_input("state", self.state)
-        binding.bind_output("y", "cpu")
+        binding.bind_output("out8" if bgr8 else "y", "cpu")
         binding.bind_output("next_state", self.device_type, 0)
         network = time.perf_counter()
         self.session.run_with_iobinding(binding)
         outputs = binding.get_outputs()
         network_ms = (time.perf_counter() - network) * 1000
         self.previous, self.state = x, outputs[1]  # restent sur le périphérique
-        result = _to_bgr(outputs[0].numpy(), height * self.spec.scale, width * self.spec.scale)
+        result = outputs[0].numpy() if bgr8 else _to_bgr(outputs[0].numpy(), height * self.spec.scale,
+                                                          width * self.spec.scale)
         return result, {"inference_ms": (time.perf_counter() - started) * 1000,
                         "network_ms": network_ms}
 

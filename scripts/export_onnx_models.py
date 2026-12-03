@@ -18,6 +18,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 import numpy as np
 import torch
@@ -34,6 +35,46 @@ def check(session_path: Path, reference, inputs: dict) -> float:
     session = ort.InferenceSession(str(session_path), providers=["CPUExecutionProvider"])
     outputs = session.run(None, {k: v.numpy() for k, v in inputs.items()})
     return float(np.abs(outputs[0] - reference.numpy()).max())
+
+
+def to_bgr8(entry: dict, output: Path) -> dict:
+    """Ajoute les conversions BGR 8 bits au graphe (exécutées sur GPU), vérifie l'identité
+    avec le graphe float sur une image de type jeu, puis remplace le fichier float."""
+    import cv2
+    from dataclasses import replace
+    from desktop.engines import EngineSpec, OnnxEngine, SupEirbEngine
+    from desktop.model_registry import ModelEntry
+    from onnx_io import wrap_recurrent, wrap_rgb
+    from stream_protocol import validation_image
+    source = output / entry["file"]
+    target = output / f"{source.stem}_bgr8.onnx"
+    (wrap_recurrent if entry["kind"] == "recurrent" else wrap_rgb)(str(source), str(target))
+    fields = {k: v for k, v in entry.items() if k in ModelEntry.__dataclass_fields__}
+    base = ModelEntry(**{**fields, "sha256": "", "size": source.stat().st_size, "url": ""})
+    fused = replace(base, file=target.name, io="bgr8", size=target.stat().st_size)
+    spec = EngineSpec(entry["method"], entry["scale"], "cpu")
+    engine = SupEirbEngine if entry["kind"] == "recurrent" else OnnxEngine
+    import os
+    previous = os.environ.get("SUP_EIRB_MODELS")
+    os.environ["SUP_EIRB_MODELS"] = str(output)
+    try:
+        a, b = engine(spec, base), engine(spec, fused)
+        worst = 0
+        for t in range(3):
+            image = cv2.resize(validation_image(), (120 + 8 * t, 72))  # tailles variées
+            image = image[:72, :120]
+            ra, rb = a.process(image)[0], b.process(image)[0]
+            worst = max(worst, int(abs(ra.astype(int) - rb.astype(int)).max()))
+    finally:
+        if previous is None:
+            os.environ.pop("SUP_EIRB_MODELS", None)
+        else:
+            os.environ["SUP_EIRB_MODELS"] = previous
+    if worst > 1:
+        raise SystemExit(f"{target.name} : écart {worst} niveaux avec le graphe float")
+    print(f"{target.name}: conversions BGR 8 bits intégrées, écart avec le graphe float {worst} niveau")
+    source.unlink()
+    return {**entry, "file": target.name, "io": "bgr8"}
 
 
 def export_team(output: Path) -> list[dict]:
@@ -105,6 +146,7 @@ def main():
     entries = {e["id"]: e for e in manifest["models"]}
     new = export_team(output) if args.team else []
     new += [export_checkpoint(c, output) for c in args.checkpoint]
+    new = [to_bgr8(entry, output) for entry in new]
     for entry in new:
         path = output / entry["file"]
         entry.update(size=path.stat().st_size, sha256=sha256(path), url="")

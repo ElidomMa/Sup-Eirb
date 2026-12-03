@@ -46,6 +46,7 @@ class ModelEntry:
     kind: str = "rgb"    # rgb : (1,3,H,W)->(1,3,sH,sW) ; y : luminance (ESPCN) ; recurrent : Sup-EirbNet
     memory: int = 0      # canaux d'état (modèles récurrents)
     pad: int = 0         # entrée complétée (miroir) à un multiple de pad, sortie recadrée
+    io: str = "float"    # « bgr8 » : graphe uint8 H×W×3 BGR en entrée/sortie (conversions sur GPU)
     license: str = ""
     description: str = ""
 
