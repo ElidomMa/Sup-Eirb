@@ -12,3 +12,7 @@ Existing_Models/UNet/checkpoints/
 test_data/
 build/
 dist/
+datasets
+scripts/deepeirb/local.env
+runs/
+results/

@@ -1,6 +1,6 @@
 """Évaluation comparative : mêmes images, mêmes dégradations, mêmes métriques.
 
-    python -m supeirbnet.evaluate --test-roots datasets/DIV2K/DIV2K_valid_HR \
+    python -m supeirbnet.evaluate --test-roots datasets/DIV2K_split/test \
         --models bicubic,espcn-official,U-Net,SPAN,ckpt:runs/tiny-x2/best.pt \
         --scale 2 --output results/eval_x2.json
 

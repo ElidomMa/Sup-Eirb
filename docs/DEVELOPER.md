@@ -68,6 +68,7 @@ rsync -az --exclude=.venv --exclude=artifacts --exclude=Existing_Models --exclud
 ssh <utilisateur>@deepeirb
 cd /data1/<utilisateur>/Sup-Eirb
 scripts/deepeirb/inspect.sh                              # GPU, disque, datasets
+ln -s ../datasets datasets                                # datasets à côté du dépôt
 .venv/bin/python -m supeirbnet.prepare subimages --source datasets/DIV2K_train_HR \
       --output datasets/DIV2K_train_sub
 .venv/bin/python -m supeirbnet.prepare split-valid --source datasets/DIV2K_valid_HR \

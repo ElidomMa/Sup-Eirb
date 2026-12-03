@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Télécharge DIV2K (train/valid HR) et Flickr2K dans datasets si absents.
+# Télécharge DIV2K (train/valid HR) et Flickr2K dans le dossier « datasets » voisin du dépôt
+# (ou $SUP_EIRB_DATASETS) s'ils sont absents.
 # Vérifie d'abord l'espace disque ; n'écrase rien.
 set -euo pipefail
-root=datasets; mkdir -p "$root"; cd "$root"
+root="${SUP_EIRB_DATASETS:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)/datasets}"
+mkdir -p "$root"; cd "$root"
 avail=$(df --output=avail -BG "$root" | tail -1 | tr -dc 0-9)
 [[ "$avail" -lt 30 ]] && { echo "Moins de 30 Go libres sur /data1 ($avail Go) : arrêt."; exit 1; }
 get() { [[ -d "$2" ]] && { echo "$2 déjà présent"; return; }

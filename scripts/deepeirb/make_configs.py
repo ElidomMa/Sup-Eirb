@@ -10,6 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
+# Chemin relatif au dépôt : « datasets » est un lien vers le dossier des données du serveur.
 parser.add_argument("--datasets", default="datasets")
 parser.add_argument("--iterations", type=int, default=200_000)
 parser.add_argument("--flickr", action="store_true", help="ajouter Flickr2K (DF2K) si préparé")
