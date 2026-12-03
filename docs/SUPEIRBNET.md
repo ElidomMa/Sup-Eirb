@@ -1,9 +1,8 @@
 # Sup-EirbNet — rapport d'architecture (état au 2 décembre 2026)
 
 > **Statut.** L'architecture, le pipeline d'entraînement et le protocole
-> d'évaluation sont implémentés et testés. **Aucun modèle n'est encore
-> entraîné** : l'entraînement doit se faire sur DeepEIRB, dont l'accès par clé
-> SSH n'est pas encore configuré depuis ce poste. Toutes les valeurs de qualité
+> d'évaluation sont implémentés et testés. **Les entraînements sont en cours
+> sur DeepEIRB** ; aucun modèle n'est encore terminé. Toutes les valeurs de qualité
 > (PSNR, SSIM…) de Sup-EirbNet sont donc **à venir** ; les seules mesures
 > rapportées ici sont la complexité et la latence (indépendantes des poids) et
 > les références déjà entraînées de l'équipe.
@@ -203,7 +202,34 @@ VRAM de pointe à 640×360 : Tiny 193 Mio, Fast 253 Mio, Quality 319 Mio, SPAN 9
 - Objectifs sur GTX 1650 (x2) : **≥ 30 FPS** atteints par Tiny jusqu'à
   640×360 → 1280×720 (51 FPS) ; **60 FPS** seulement à 320×180 (145 FPS).
 
-## 5. Entraînement (prêt, non lancé)
+## 5. Entraînement (en cours sur DeepEIRB depuis le 3 décembre 2026)
+
+Données : 32 592 tuiles 480×480 de DIV2K train (800 images) ; validation =
+DIV2K 0801–0850 (arrêt anticipé) ; test = DIV2K 0851–0900 (jamais utilisé pour
+choisir un modèle) ; aucune fuite détectée (identifiants de source et
+empreintes). Deux entraînements indépendants en parallèle (un par RTX 6000 Ada,
+plus efficace que DDP pour ces petits modèles), bf16 (PSNR de validation 29,630
+contre 29,615 dB en FP32 après 600 itérations : équivalent), file d'attente de
+17 entraînements (9 variantes, ESPCN et FSRCNN réentraînés, 6 ablations).
+Versions exactes enregistrées dans `runs/*/run_info.json`.
+
+### Corrections du protocole (avant tout résultat publié)
+
+1. **Bicubique non anticrénelée** : `cv2.resize(INTER_CUBIC)` en réduction
+   défavorisait U-Net et SPAN ; remplacée par une réduction anticrénelée
+   (56,2 dB du LR officiel DIV2K).
+2. **Rendu de jeu décentré** : la dégradation « jeu » prenait un pixel HR à une
+   position aléatoire dans chaque bloc s×s ; décalages de ±0,5 pixel impossibles
+   à apprendre (bicubique : 34,3 dB au lieu de 39,0 dB sur DIV2K 0801). Elle
+   échantillonne désormais le centre de chaque pixel LR, sans préfiltrage.
+   Les entraînements Tiny ×2/×3 lancés avant cette correction (conservés dans
+   `runs/_obsolete_point_decentre`) ont été relancés ; leurs mesures ne sont pas
+   utilisées.
+
+Les résultats d'évaluation seront ajoutés ici lorsque les entraînements seront
+terminés (`scripts/deepeirb/evaluate_all.sh`).
+
+### Mécanique d'entraînement
 
 `supeirbnet/train.py` : précision mixte (bf16 sur RTX 6000 Ada), DDP via
 `torchrun`, EMA, warmup + cosinus, checkpoints atomiques toutes les 1 000
