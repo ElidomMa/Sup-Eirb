@@ -1,3 +1,4 @@
+import importlib.util
 import unittest
 
 import numpy as np
@@ -5,6 +6,7 @@ import numpy as np
 from super_resolution import available_model_names, create_processor, supported_scales
 
 
+@unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch absent (requirements-train.txt)")
 class RealModelTests(unittest.TestCase):
     """Inférences courtes sur les poids locaux fournis par l'équipe."""
 

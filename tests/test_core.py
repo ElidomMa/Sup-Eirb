@@ -1,7 +1,12 @@
+import importlib.util
 import unittest
 from pathlib import Path
 import cv2
 import numpy as np
+
+# Ancien client navigateur (interface.py) : QtWebEngine et mss, voir requirements-client.txt.
+if not (importlib.util.find_spec("PySide6.QtWebEngineCore") and importlib.util.find_spec("mss")):
+    raise unittest.SkipTest("ancien client absent (requirements-client.txt)")
 
 from interface import (CAPTURE_RATES, Frame, RESOLUTIONS, difference_image,
                        image_metrics, pixel_difference_metrics,

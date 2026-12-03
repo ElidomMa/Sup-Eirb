@@ -28,11 +28,25 @@ packaging/          PyInstaller, AppImage, Inno Setup, DMG
 
 ```bash
 cd ~/Sup-Eirb
-.venv/bin/python -m pip install -r requirements.txt     # + PyTorch pour l'entraînement
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # ≈ 2,6 Go, sans PyTorch
 ./launch.sh                                             # application
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m desktop --self-test   # auto-test JSON
 ```
+
+Fichiers de dépendances (séparés : l'application n'importe jamais PyTorch) :
+
+| Fichier | Usage | Contenu |
+|---|---|---|
+| `requirements-app.txt` | application distribuée (PyInstaller, CI) | PySide6-Essentials, NumPy, OpenCV, ONNX Runtime, websockets |
+| `requirements.txt` | poste de développement Linux | application + `onnx`, `python-xlib` (tests de jeu) et bibliothèques CUDA 13/cuDNN 9 pour ONNX Runtime GPU |
+| `requirements-train.txt` | entraînement, évaluation, export (DeepEIRB, CI) | PyTorch, PyYAML, ONNX, LPIPS |
+| `requirements-server.txt` | serveur d'inférence DeepEIRB | FastAPI, uvicorn |
+| `requirements-client.txt` | ancien client navigateur (`main.py`) | PySide6 complet (QtWebEngine), mss |
+
+Sans PyTorch, les tests qui en dépendent (`test_supeirbnet`, exports de
+`test_onnx_engines`, `test_real_models`) sont ignorés localement ; ils
+s'exécutent dans la CI GitHub et sur DeepEIRB.
 
 ## Modèles ONNX
 

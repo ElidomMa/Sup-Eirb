@@ -14,6 +14,13 @@ if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
 fi
 # Environnement virtuel du projet + bibliothèques Qt locales (comme run.sh), jamais le mode serveur DeepEIRB
 source .venv/bin/activate
+# Ancien client et démo : PyTorch et QtWebEngine ne font plus partie de .venv (allégé,
+# voir docs/DEVELOPER.md).  Installation à la demande : ≈ 1 Go (PyTorch CPU) à 5 Go (CUDA).
+if ! "python" -c "import torch, PySide6.QtWebEngineCore, mss" 2>/dev/null; then
+    echo "Ce mode nécessite les dépendances de l'ancien client :" >&2
+    echo "  .venv/bin/pip install -r requirements-client.txt torch Pillow" >&2
+    exit 1
+fi
 export LD_LIBRARY_PATH="$PWD/artifacts/runtime/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 unset SUP_EIRB_SERVER CUDA_VISIBLE_DEVICES
 python -c "import torch; print('GPU :', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'aucun (CPU, lent)')" 2>/dev/null || true

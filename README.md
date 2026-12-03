@@ -87,7 +87,7 @@ versions côte à côte ou au curseur.
 
 ```bash
 cd ~/Sup-Eirb
-.venv/bin/python -m pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # sans PyTorch
 # Jeux sans droits administrateur (Flathub) :
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user -y flathub net.supertuxkart.SuperTuxKart org.supertuxproject.SuperTux
@@ -218,7 +218,7 @@ L'environnement `.venv` étant déjà fourni :
 
 ```bash
 cd ~/Sup-Eirb
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-client.txt   # + PyTorch pour les modèles locaux
 python main.py
 ```
 

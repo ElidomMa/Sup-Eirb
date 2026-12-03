@@ -1,12 +1,16 @@
-numpy==2.2.6
-opencv-python-headless==4.12.0.88
-PySide6==6.11.3
-mss==10.1.0
-python-xlib==0.33
-# Choisir une distribution CUDA de torch pour une exécution GPU (voir README).
-torch>=2.0
-Pillow>=9.0
-# Application desktop (./launch.sh)
-onnxruntime-gpu>=1.20    # ESPCN x2 (CUDA ou CPU)
-websockets>=13,<16       # flux binaire persistant vers DeepEIRB
-jeepney>=0.8             # XDG Desktop Portal (capture Wayland uniquement)
+# Environnement local de développement (Linux) : application + accélération GPU NVIDIA.
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# Sans PyTorch : l'application et les tests n'utilisent qu'ONNX Runtime.  Les tests
+# qui exportent des modèles PyTorch sont ignorés ici ; ils s'exécutent dans la CI et
+# sur DeepEIRB (requirements-train.txt).
+-r requirements-app.txt
+onnx>=1.17               # outils de graphe (scripts/onnx_io.py, sonde matérielle)
+python-xlib==0.33        # injection de touches des tests de jeu (scripts/soak_test.py)
+# Bibliothèques CUDA 13 / cuDNN 9 d'onnxruntime-gpu 1.31 (mêmes versions que le pack GPU,
+# desktop/gpu_pack.py) ; ONNX Runtime les charge depuis le site-packages (preload_dlls).
+nvidia-cuda-runtime==13.4.92 ; sys_platform == "linux"
+nvidia-cublas==13.8.2.12 ; sys_platform == "linux"
+nvidia-curand==10.4.4.72 ; sys_platform == "linux"
+nvidia-cuda-nvrtc==13.4.92 ; sys_platform == "linux"
+nvidia-nvjitlink==13.4.92 ; sys_platform == "linux"
+nvidia-cudnn-cu13==9.27.0.42 ; sys_platform == "linux"

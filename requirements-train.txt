@@ -1,0 +1,11 @@
+# Entraînement, évaluation et export de Sup-EirbNet (DeepEIRB ou CI), jamais requis par l'application.
+# Installer d'abord le PyTorch CUDA adapté au serveur (https://pytorch.org), puis :
+#   uv pip install --python .venv/bin/python -r requirements-train.txt
+torch>=2.4
+numpy==2.2.6
+opencv-python-headless==4.12.0.88
+pyyaml>=6               # configurations d'entraînement
+onnx>=1.17              # export ONNX et graphes BGR 8 bits
+onnxruntime>=1.20       # vérification de concordance ONNX / PyTorch
+lpips>=0.1.4            # métrique perceptuelle (évaluation ; facultatif)
+Pillow>=9.0             # poids et images des modèles de l'équipe (Existing_Models)

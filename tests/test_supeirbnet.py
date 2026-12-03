@@ -4,7 +4,11 @@ import unittest
 
 import cv2
 import numpy as np
-import torch
+
+try:
+    import torch
+except ImportError:  # environnement d'application : tests exécutés en CI et sur DeepEIRB
+    raise unittest.SkipTest("PyTorch absent (requirements-train.txt)")
 
 from supeirbnet.complexity import count_macs, count_parameters
 from supeirbnet.data import Degradation, SyntheticClips, collect, split_of

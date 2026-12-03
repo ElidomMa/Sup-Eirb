@@ -8,4 +8,11 @@ if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" && -z "${QT_QPA_PLATFORM:-}
     echo "Puis relancez ./run.sh depuis le dossier du projet." >&2
     exit 1
 fi
+# Ancien client et démo : PyTorch et QtWebEngine ne font plus partie de .venv (allégé,
+# voir docs/DEVELOPER.md).  Installation à la demande : ≈ 1 Go (PyTorch CPU) à 5 Go (CUDA).
+if ! "$project_dir/.venv/bin/python" -c "import torch, PySide6.QtWebEngineCore, mss" 2>/dev/null; then
+    echo "Ce mode nécessite les dépendances de l'ancien client :" >&2
+    echo "  .venv/bin/pip install -r requirements-client.txt torch Pillow" >&2
+    exit 1
+fi
 exec "$project_dir/.venv/bin/python" "$project_dir/main.py" "$@"
