@@ -67,6 +67,10 @@ def provider_works(provider: str) -> bool:
         ort = onnxruntime()
         if provider not in ort.get_available_providers():
             return False
+        if provider == "TensorrtExecutionProvider":
+            import ctypes.util
+            if not (ctypes.util.find_library("nvinfer") or ctypes.util.find_library("nvinfer_10")):
+                return False  # bibliothèques TensorRT absentes : sonde inutile (et bruyante)
         import numpy as np
         from pathlib import Path
         probe = Path(__file__).resolve().parents[1] / "models" / "probe.onnx"

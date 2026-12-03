@@ -12,15 +12,16 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication, QKeySequence, QShor
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFileDialog, QFormLayout,
                                QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-                               QPushButton, QSizePolicy, QSpinBox, QTabWidget, QToolButton,
+                               QPushButton, QSizePolicy, QSpinBox, QStackedWidget, QTabWidget, QToolButton,
                                QVBoxLayout, QWidget)
 
 from desktop import games as games_mod
-from desktop.capture import CaptureWorker, LatestSlot, PortalSource, X11Source, session_type
+from desktop.capture import CaptureWorker, LatestSlot, PortalSource, session_type
 from desktop.engines import (BACKEND_LABELS, BACKENDS, METHODS, EngineSpec, cuda_available,
                              remote_health, scales_for)
 from desktop.inference import InferenceWorker, Job
-from desktop.play import CAPTURE_LABEL, HOTKEY_LABEL, PlayController
+from desktop import backends
+from desktop.play import CAPTURE_LABEL, DEFAULT_HOTKEYS, HOTKEY_LABEL, hotkey_label
 from desktop.recorder import SessionRecorder, list_sessions, load_session
 from desktop.widgets import MODE_LABELS, MODES, CompareView
 
@@ -48,6 +49,14 @@ QTabBar::tab { background: #27272a; padding: 6px 16px; border-top-left-radius: 5
 QTabBar::tab:selected { background: #2563eb; color: white; }
 QLabel#stats { font-family: monospace; color: #a1a1aa; }
 QLabel#status { color: #fbbf24; }
+QListWidget#nav { background: #0f0f12; border: none; border-right: 1px solid #27272a; font-size: 11pt; padding: 10px 6px; }
+QListWidget#nav::item { padding: 10px 12px; margin: 2px 0; border-radius: 6px; }
+QListWidget#nav::item:selected { background: #2563eb; color: white; }
+QListWidget#nav::item:hover:!selected { background: #1f1f23; }
+QTableWidget { background: #1f1f23; gridline-color: #3f3f46; border: 1px solid #3f3f46; }
+QHeaderView::section { background: #27272a; padding: 4px; border: none; }
+QProgressBar { border: 1px solid #3f3f46; border-radius: 4px; text-align: center; }
+QProgressBar::chunk { background: #2563eb; }
 """
 
 
@@ -389,12 +398,18 @@ class MainWindow(QMainWindow):
         self.last_result = None
         self.last_frame = None
         self.view_mode = "side"
+        self._shown: list[float] = []
+        from desktop.hardware import GpuMonitor
+        self.gpu_monitor = GpuMonitor()
+        self.gpu_monitor.start()
         self._fallback_shown = False
         self.display_latency = 0.0
-        self.play = PlayController(self)
-        self.play.stopped.connect(self._play_stopped)
-        self.play.capture_requested.connect(self.manual_capture)
-        self.play.next_model_requested.connect(self.next_model)
+        self.backend = backends.current()
+        self.hotkeys = self._load_hotkeys()
+        self._sr_saved = None
+        self.play = self.backend.make_play(self, self.hotkeys) if self.backend.supports_play \
+            else _NoPlay()
+        self._connect_play()
         self.bridge.status.connect(self._worker_status)
         self.bridge.capture_closed.connect(self._capture_closed)
         self.bridge.remote_checked.connect(self._remote_checked)
@@ -418,10 +433,18 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ UI
     def _build(self):
-        tabs = QTabWidget()
-        self.setCentralWidget(tabs)
+        root = QWidget()
+        self.setCentralWidget(root)
+        outer = QHBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self.nav = QListWidget()
+        self.nav.setObjectName("nav")
+        self.nav.setFixedWidth(170)
+        self.stack = QStackedWidget()
+        outer.addWidget(self.nav)
+        outer.addWidget(self.stack, 1)
         live = QWidget()
-        tabs.addTab(live, "Jeu")
         layout = QHBoxLayout(live)
         side = QVBoxLayout()
         side.setSpacing(6)
@@ -557,12 +580,33 @@ class MainWindow(QMainWindow):
         layout.addLayout(center, 1)
 
         self.history = HistoryTab(self)
-        tabs.addTab(self.history, "Historique")
-        tabs.currentChanged.connect(lambda i: self.history.refresh() if i == 1 else None)
         self.reload_games()
+        from desktop.pages import BenchmarkPage, HardwarePage, LibraryPage, ModelsPage, SettingsPage
+        self.models_page = ModelsPage(self)
+        self.pages = {}
+        for key, label, widget in [("home", "🏠  Accueil", live), ("library", "🎮  Bibliothèque", LibraryPage(self)),
+                                   ("models", "🧠  Modèles", self.models_page),
+                                   ("history", "🕘  Historique", self.history),
+                                   ("bench", "⏱  Benchmarks", BenchmarkPage(self)),
+                                   ("hardware", "🖥  Matériel", HardwarePage(self)),
+                                   ("settings", "⚙  Paramètres", SettingsPage(self))]:
+            self.pages[key] = self.stack.addWidget(widget)
+            self.nav.addItem(QListWidgetItem(label))
+        self.nav.currentRowChanged.connect(self._page_changed)
+        self.nav.setCurrentRow(0)
         QShortcut(QKeySequence(Qt.Key.Key_F9), self, self.manual_capture)
         QShortcut(QKeySequence(Qt.Key.Key_F11), self, self.toggle_window_fullscreen)
         self.resize(1400, 860)
+
+    def show_page(self, key: str):
+        self.nav.setCurrentRow(self.pages[key])
+
+    def _page_changed(self, row: int):
+        self.stack.setCurrentIndex(row)
+        if row == self.pages.get("history"):
+            self.history.refresh()
+        elif row == self.pages.get("models"):
+            self.models_page.refresh()
 
     # ------------------------------------------------------------- statut
     def set_status(self, text: str):
@@ -638,12 +682,10 @@ class MainWindow(QMainWindow):
             self.process = games_mod.GameProcess(game, size)
             self._start_portal()
             return
-        from desktop.x11 import X11Connection, X11Error
         try:
-            with X11Connection() as connection:
-                windows = connection.list_windows()
-        except X11Error as exc:
-            self.set_status(str(exc))
+            windows = self.backend.list_windows()
+        except Exception as exc:
+            self.set_status(f"Liste des fenêtres indisponible : {exc}")
             return
         existing = games_mod.match_window(windows, game, set(), {w.xid for w in windows},
                                           os.getpid())
@@ -684,12 +726,10 @@ class MainWindow(QMainWindow):
             self.finder_state = None
             self.set_status("Fenêtre du jeu introuvable après 90 s.")
             return
-        from desktop.x11 import X11Connection, X11Error
         try:
-            with X11Connection() as connection:
-                windows = connection.list_windows()
-        except X11Error as exc:
-            self.set_status(str(exc))
+            windows = self.backend.list_windows()
+        except Exception as exc:
+            self.set_status(f"Liste des fenêtres indisponible : {exc}")
             return
         pids = process.pids() if process else set()
         window = games_mod.match_window(windows, game, pids, state["ignored"], os.getpid())
@@ -706,14 +746,18 @@ class MainWindow(QMainWindow):
 
     def _start_capture(self, window):
         self.game_window = window
-        source = X11Source(window.xid)
+        try:
+            source = self.backend.make_source(window)
+        except Exception as exc:
+            self.set_status(f"Capture impossible : {exc}")
+            return
         self.capture = CaptureWorker(source, [self.inference_frames, self.display_frames], fps=60,
                                      on_closed=self.bridge.capture_closed.emit)
         self.capture.start()
         self.game_label.setText(
             f"{self.game.name if self.game else window.title}\nFenêtre 0x{window.xid:x} "
-            f"« {window.title} » {window.width}×{window.height}\nCapture : XComposite + XShm "
-            f"({self.session_kind.upper()})")
+            f"« {window.title} » {window.width}×{window.height}\nCapture : "
+            f"{getattr(source, 'name', self.backend.capture_label)} ({self.backend.name})")
         self.set_status("Jeu détecté, capture automatique en cours.")
         self._spec_changed()
 
@@ -851,6 +895,7 @@ class MainWindow(QMainWindow):
             if fallback != self._fallback_shown:
                 self._fallback_shown = fallback
                 self.status.setStyleSheet("color: #f87171; font-weight: bold;" if fallback else "")
+            self._shown = (self._shown + [time.perf_counter()])[-60:]
             if self.play.active:
                 self.play.set_frame(result.output, self._hud(result))
         if self.play.active:
@@ -863,6 +908,13 @@ class MainWindow(QMainWindow):
             if result.fallback:
                 label = f"BICUBIQUE (secours) — {result.spec.method} indisponible"
             self.view.set_images(result.frame.image, result.output, "Original", label)
+
+    @property
+    def displayed_fps(self) -> float:
+        shown = self._shown
+        if len(shown) < 2 or time.perf_counter() - shown[-1] > 1.0:
+            return 0.0
+        return (len(shown) - 1) / (shown[-1] - shown[0])
 
     def _hud(self, result):
         if result.fallback:
@@ -882,6 +934,8 @@ class MainWindow(QMainWindow):
             lines.append(f"Capture  {capture.fps:5.1f} FPS {capture.last_ms:5.1f} ms")
         if result is not None and capture is not None:
             lines.append(f"SR       {self.inference.fps:5.1f} FPS {result.inference_ms:5.1f} ms")
+            lines.append(f"Affiché  {self.displayed_fps:5.1f} FPS")
+            lines.append(f"Modèle   {result.inference_ms:5.1f} ms (inférence)")
             lines.append(f"Latence  {self.display_latency:5.0f} ms capture→écran")
             if "transfer_ms" in result.timings:
                 t = result.timings
@@ -891,6 +945,9 @@ class MainWindow(QMainWindow):
                          f"{result.output.shape[1]}×{result.output.shape[0]}")
             lines.append(f"Sautées  {self.inference_frames.replaced} (dernière gardée)")
             lines.append(f"Calcul   {result.device.replace('NVIDIA GeForce ', '')}")
+        monitor = self.gpu_monitor
+        if monitor.utilization is not None:
+            lines.append(f"GPU      {monitor.utilization:3d} %  VRAM {monitor.vram_used}/{monitor.vram_total} Mio")
         self.stats.setText("\n".join(lines))
         if self.recorder.session is not None:
             text = f"{'● ' if self.recorder.recording else ''}{self.recorder.session.name}\n" \
@@ -946,7 +1003,7 @@ class MainWindow(QMainWindow):
         if self.capture is None or self.game_window is None:
             self.set_status("Lancez d'abord un jeu : sa fenêtre doit être détectée.")
             return
-        if self.session_kind != "x11":
+        if not self.backend.supports_play:
             self._wayland_viewer()
             return
         window = self.game_window
@@ -957,10 +1014,43 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.warning(self, "Mode jeu indisponible", str(exc))
             return
-        self.play_button.setText(f"Quitter le mode jeu ({HOTKEY_LABEL})")
+        self.play_button.setText(f"Quitter le mode jeu ({hotkey_label(self.hotkeys['quit'])})")
         self.showMinimized()  # une seule image visible : le rendu super-résolu
         if self.last_result is not None:
             self.play.set_frame(self.last_result.output, self._hud(self.last_result))
+
+    def _connect_play(self):
+        self.play.stopped.connect(self._play_stopped)
+        self.play.capture_requested.connect(self.manual_capture)
+        self.play.next_model_requested.connect(self.next_model)
+        self.play.action.connect(lambda name: self.toggle_sr() if name == "toggle_sr" else None)
+
+    def _load_hotkeys(self) -> dict:
+        settings = QSettings("Sup-Eirb", "desktop")
+        return {name: str(settings.value(f"hotkeys/{name}", key))
+                for name, key in DEFAULT_HOTKEYS.items()}
+
+    def set_hotkeys(self, hotkeys: dict):
+        """Nouveaux raccourcis : enregistrés et appliqués au prochain mode jeu."""
+        settings = QSettings("Sup-Eirb", "desktop")
+        for name, key in hotkeys.items():
+            settings.setValue(f"hotkeys/{name}", key)
+        self.hotkeys = dict(hotkeys)
+        if self.backend.supports_play and not self.play.active:
+            self.play.deleteLater()
+            self.play = self.backend.make_play(self, self.hotkeys)
+            self._connect_play()
+
+    def toggle_sr(self):
+        """Raccourci en jeu : bascule entre la super-résolution et l'image originale."""
+        if self._sr_saved is None:
+            self._sr_saved = self.selector.method.currentText()
+            self.selector.method.setCurrentText("Original")
+            self.set_status("Super-résolution désactivée (image originale).")
+        else:
+            self.selector.method.setCurrentText(self._sr_saved)
+            self._sr_saved = None
+            self.set_status("Super-résolution réactivée.")
 
     def _play_stopped(self, reason):
         self.play_button.setText("⛶ Plein écran jouable")
@@ -1012,11 +1102,28 @@ class MainWindow(QMainWindow):
 
     def shutdown(self):
         self._save_settings()
+        self.gpu_monitor.stop()
         self.display_timer.stop()
         self.watch_timer.stop()
         self._stop_capture()
         self.inference.stop()
         self.recorder.close()
+
+
+class _NoPlay(QObject):
+    """Plateformes sans mode jeu jouable (Wayland) : interface identique, jamais actif."""
+
+    stopped = Signal(str)
+    action = Signal(str)
+    capture_requested = Signal()
+    next_model_requested = Signal()
+    active = False
+
+    def stop(self, reason=""):
+        pass
+
+    def set_frame(self, image, hud=""):
+        pass
 
 
 def setup_logging() -> Path:

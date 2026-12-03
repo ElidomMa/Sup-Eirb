@@ -27,12 +27,26 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
 
 from desktop.x11 import X11Connection, X11Error, xlib
 
-HOTKEY = "F12"
+# Raccourcis globaux du mode jeu (Ctrl + touche de fonction), configurables dans
+# les paramètres : action -> touche.  Ctrl+F1..F12 évite les conflits avec les jeux.
+DEFAULT_HOTKEYS = {"quit": "F12", "capture": "F9", "next_model": "F5", "toggle_sr": "F6"}
+ACTION_LABELS = {"quit": "quitter", "capture": "capture", "next_model": "modèle suivant",
+                 "toggle_sr": "SR on/off"}
+HOTKEY = DEFAULT_HOTKEYS["quit"]
 HOTKEY_LABEL = "Ctrl+F12"
-CAPTURE_KEY = "F9"
+CAPTURE_KEY = DEFAULT_HOTKEYS["capture"]
 CAPTURE_LABEL = "Ctrl+F9"
-MODEL_KEY = "F5"
+MODEL_KEY = DEFAULT_HOTKEYS["next_model"]
 MODEL_LABEL = "Ctrl+F5"
+
+
+def hotkey_label(key: str) -> str:
+    return f"Ctrl+{key}"
+
+
+def banner_text(hotkeys: dict) -> str:
+    return " · ".join(f"{hotkey_label(hotkeys[a])} : {ACTION_LABELS[a]}" for a in ACTION_LABELS
+                      if a in hotkeys)
 
 
 def fit_rect(width: int, height: int, area_w: int, area_h: int) -> QRect:
@@ -74,6 +88,7 @@ class PlayOverlay(QObject):
                 inner.cursor_pos = None
                 inner.hud = ""
                 inner.banner_until = 0.0
+                inner.banner = banner_text(DEFAULT_HOTKEYS)
 
             def paintEvent(inner, event):
                 painter = QPainter(inner)
@@ -89,12 +104,10 @@ class PlayOverlay(QObject):
                 if time.monotonic() < inner.banner_until:
                     painter.setFont(QFont("Sans", 16, QFont.Weight.Bold))
                     box = QRect(0, 24, inner.width(), 40)
-                    painter.fillRect(box.adjusted(inner.width() // 3, 0, -inner.width() // 3, 0),
+                    painter.fillRect(box.adjusted(inner.width() // 6, 0, -inner.width() // 6, 0),
                                      QColor(0, 0, 0, 160))
                     painter.setPen(Qt.GlobalColor.white)
-                    painter.drawText(box, Qt.AlignmentFlag.AlignCenter,
-                                     f"{HOTKEY_LABEL} : quitter · {MODEL_LABEL} : modèle "
-                                     f"suivant · {CAPTURE_LABEL} : capture")
+                    painter.drawText(box, Qt.AlignmentFlag.AlignCenter, inner.banner)
                 painter.end()
 
         self.widget = Surface()
@@ -123,22 +136,71 @@ def _draw_cursor(painter: QPainter, position: QPointF) -> None:
     painter.drawPath(path)
 
 
-class PlayController(QObject):
-    """Active/désactive le mode jeu ; toutes les requêtes X11 restent dans le thread GUI."""
+class BasePlayController(QObject):
+    """Partie commune à toutes les plateformes : surcouche, signaux, raccourcis.
+
+    ``action`` est émis avec « quit », « capture », « next_model » ou « toggle_sr ».
+    """
 
     stopped = Signal(str)
+    action = Signal(str)
     capture_requested = Signal()
     next_model_requested = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, hotkeys: dict | None = None):
         super().__init__(parent)
         self.overlay: PlayOverlay | None = None
+        self.hotkeys = dict(hotkeys or DEFAULT_HOTKEYS)
+        self.action.connect(self._dispatch)
+
+    def _dispatch(self, name: str):
+        if name == "capture":
+            self.capture_requested.emit()
+        elif name == "next_model":
+            self.next_model_requested.emit()
+        elif name == "quit":
+            self.stop(f"Mode jeu quitté ({hotkey_label(self.hotkeys['quit'])}).")
+
+    def _show_overlay(self, screen):
+        self.overlay = PlayOverlay()
+        widget = self.overlay.widget
+        widget.banner = banner_text(self.hotkeys)
+        widget.setGeometry(screen.geometry())
+        widget.banner_until = time.monotonic() + 4
+        widget.show()
+        return widget
+
+    def _hide_overlay(self):
+        if self.overlay is not None:
+            self.overlay.widget.close()
+            self.overlay.widget.deleteLater()
+            self.overlay = None
+
+    def set_frame(self, image: np.ndarray, hud: str = "") -> None:
+        if self.overlay is not None:
+            self.overlay.widget.hud = hud
+            self.overlay.set_frame(image)
+
+    @property
+    def active(self) -> bool:
+        raise NotImplementedError
+
+    def start(self, window: int, screen) -> None:
+        raise NotImplementedError
+
+    def stop(self, reason: str = "") -> None:
+        raise NotImplementedError
+
+
+class PlayController(BasePlayController):
+    """Mode jeu X11 ; toutes les requêtes X11 restent dans le thread GUI."""
+
+    def __init__(self, parent=None, hotkeys: dict | None = None):
+        super().__init__(parent, hotkeys)
         self.connection: X11Connection | None = None
         self.window = 0
         self.barriers: list[int] = []
-        self.hotkey = None
-        self.capture_key = None
-        self.model_key = None
+        self.grabs: dict[str, tuple] = {}
         self.cursor_hidden = False
         self.game_rect = (0, 0, 0, 0)
         self.last_motion = 0.0
@@ -162,22 +224,19 @@ class PlayController(QObject):
             if info is None or not info.viewable:
                 raise X11Error("La fenêtre du jeu n'est pas visible.")
             self.window = window
-            self.overlay = PlayOverlay()
-            widget = self.overlay.widget
-            widget.setGeometry(screen.geometry())
-            widget.banner_until = time.monotonic() + 4
-            widget.show()
+            self._show_overlay(screen)
             self.connection.activate(window)  # focus clavier au jeu
             self._confine(info)
             self.connection.warp(info.x + info.width // 2, info.y + info.height // 2)
             self.connection.hide_cursor(True)
             self.cursor_hidden = True
-            self.hotkey = self.connection.grab_hotkey(HOTKEY)
-            for attribute, key in (("capture_key", CAPTURE_KEY), ("model_key", MODEL_KEY)):
+            for name, key in self.hotkeys.items():
                 try:
-                    setattr(self, attribute, self.connection.grab_hotkey(key))
+                    self.grabs[name] = self.connection.grab_hotkey(key)
                 except X11Error:
-                    setattr(self, attribute, None)  # raccourci pris par une autre application
+                    if name == "quit":
+                        raise  # sans raccourci de sortie, le mode jeu n'est pas activé
+                    # sinon : raccourci pris par une autre application, action ignorée
         except Exception:
             self.stop("")
             raise
@@ -190,23 +249,16 @@ class PlayController(QObject):
         self.game_rect = (info.x, info.y, info.width, info.height)
         self.barriers = self.connection.confine_pointer(*self.game_rect)
 
-    def set_frame(self, image: np.ndarray, hud: str = "") -> None:
-        if self.overlay is not None:
-            self.overlay.widget.hud = hud
-            self.overlay.set_frame(image)
-
     def _tick(self) -> None:
         if not self.active:
             return
         self._ticks += 1
         try:
             pressed = self.connection.pressed_keycodes()
-            if self.capture_key and self.capture_key[0] in pressed:
-                self.capture_requested.emit()
-            if self.model_key and self.model_key[0] in pressed:
-                self.next_model_requested.emit()
-            if self.hotkey[0] in pressed:
-                self.stop(f"Mode jeu quitté ({HOTKEY_LABEL}).")
+            for name, grab in list(self.grabs.items()):
+                if grab[0] in pressed:
+                    self.action.emit(name)
+            if not self.active:
                 return
             if self._ticks % 40 == 0:  # ~3 fois par seconde : déplacement / fermeture
                 info = self.connection.window_info(self.window)
@@ -242,20 +294,16 @@ class PlayController(QObject):
         connection, self.connection = self.connection, None
         if connection is not None:
             try:
-                for grab in (self.hotkey, self.capture_key, self.model_key):
-                    if grab:
-                        connection.ungrab_hotkey(grab)
+                for grab in self.grabs.values():
+                    connection.ungrab_hotkey(grab)
                 if self.barriers:
                     connection.release_barriers(self.barriers)
                 if self.cursor_hidden:
                     connection.hide_cursor(False)
             finally:
                 connection.close()  # le serveur X libère de toute façon les ressources
-        self.hotkey = self.capture_key = self.model_key = None
+        self.grabs = {}
         self.barriers, self.cursor_hidden = [], False
-        if self.overlay is not None:
-            self.overlay.widget.close()
-            self.overlay.widget.deleteLater()
-            self.overlay = None
+        self._hide_overlay()
         if connection is not None:
             self.stopped.emit(reason)
