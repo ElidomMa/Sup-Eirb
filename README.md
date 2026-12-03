@@ -6,6 +6,7 @@
 |---|---|
 | Application desktop Linux X11 (jeu natif, capture, mode jeu jouable, enregistrement, historique) | fonctionnelle, testée sur ce poste |
 | Jeu réel (SuperTux, SuperTuxKart), GTX 1650, ESPCN ×2 | 720p : 60 FPS (plafond de capture), latence 16 ms ; 1080p : 40,6 FPS, 36 ms ; focus, souris confinée, Ctrl+F6, sans boucle de capture |
+| Endurance (SuperTuxKart, mode jeu, enregistrement 1 image/s) | 12 min continues mesurées : 59,9 FPS, latence 15,5 ms (p95 19 ms), mémoire stable (1378 → 1375 Mio), 734 paires écrites, 0 ignorée ; **30 min continues non atteintes** (session verrouillée puis jeu fermé à 12 min ; une course de 17,7 min s'était terminée normalement auparavant) |
 | Inférence ONNX Runtime sans PyTorch (CUDA, DirectML, Core ML, OpenVINO, CPU) | Linux testé (CUDA + CPU) ; autres non testés |
 | Bundle Linux PyInstaller (`--self-test`) | construit et vérifié ; AppImage : script prêt, assemblage par la CI |
 | Windows (`Sup-Eirb-Setup.exe`) et macOS (`.dmg`) | construits par GitHub Actions ; **non validés sur machine réelle** |
