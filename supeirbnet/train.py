@@ -224,6 +224,11 @@ def main():
 
     net = torch.nn.parallel.DistributedDataParallel(model, device_ids=[local_rank]) if distributed else model
     train_set = build_datasets(cfg, "train")
+    if main_process:  # informations lues par scripts/deepeirb/monitor.py
+        (output / "run_info.json").write_text(json.dumps({
+            "samples": len(train_set), "batch": t["batch"], "iterations": t["iterations"],
+            "frames_per_sample": cfg["data"]["frames"], "model": cfg["model"],
+            "scale": cfg["scale"], "parameters": sum(p.numel() for p in model.parameters())}))
     sampler = DistributedSampler(train_set, world, rank, shuffle=True, seed=t["seed"]) if distributed else None
     loader = DataLoader(train_set, batch_size=t["batch"] // world, shuffle=sampler is None,
                         sampler=sampler, num_workers=t["workers"], pin_memory=True,
