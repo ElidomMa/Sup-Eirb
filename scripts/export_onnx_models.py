@@ -96,10 +96,12 @@ def main():
     parser.add_argument("--checkpoint", type=Path, nargs="*", default=[])
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--release-url", default="", help="préfixe des URL de téléchargement publiées")
+    parser.add_argument("--manifest", type=Path, default=MANIFEST,
+                        help="manifeste à mettre à jour (défaut : models/manifest.json)")
     args = parser.parse_args()
     output = args.output or user_models_dir()
     output.mkdir(parents=True, exist_ok=True)
-    manifest = json.loads(MANIFEST.read_text()) if MANIFEST.is_file() else {"models": []}
+    manifest = json.loads(args.manifest.read_text()) if args.manifest.is_file() else {"models": []}
     entries = {e["id"]: e for e in manifest["models"]}
     new = export_team(output) if args.team else []
     new += [export_checkpoint(c, output) for c in args.checkpoint]
@@ -111,8 +113,9 @@ def main():
         if args.release_url and not entry["file"].startswith("espcn/"):
             entry["url"] = f"{args.release_url.rstrip('/')}/{entry['file']}"
     manifest["models"] = sorted(entries.values(), key=lambda e: (e["method"], e["scale"]))
-    MANIFEST.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    print(f"{len(new)} modèle(s) exporté(s) ; manifeste : {MANIFEST}")
+    args.manifest.parent.mkdir(parents=True, exist_ok=True)
+    args.manifest.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    print(f"{len(new)} modèle(s) exporté(s) ; manifeste : {args.manifest}")
 
 
 if __name__ == "__main__":
