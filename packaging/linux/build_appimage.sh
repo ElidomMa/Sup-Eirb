@@ -45,10 +45,13 @@ export LD_LIBRARY_PATH="$here/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$here/usr/bin/Sup-Eirb" "$@"
 APPRUN
 chmod +x "$appdir/AppRun"
-tool="$build/appimagetool"
-if [[ ! -x "$tool" ]]; then
-  curl -sSL -o "$tool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-  chmod +x "$tool"
+# appimagetool : version stable épinglée, empreinte SHA-256 publiée par GitHub vérifiée.
+tool="$build/appimagetool-1.9.1"
+tool_sha256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+if [[ ! -x "$tool" ]] || ! echo "$tool_sha256  $tool" | sha256sum -c --quiet; then
+  curl -sSL -o "$tool.part" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+  echo "$tool_sha256  $tool.part" | sha256sum -c --quiet || { echo "appimagetool : empreinte incorrecte"; rm -f "$tool.part"; exit 1; }
+  mv "$tool.part" "$tool"; chmod +x "$tool"
 fi
 ARCH=x86_64 "$tool" --appimage-extract-and-run --no-appstream "$appdir" "$dist/Sup-Eirb.AppImage"
 rm -rf "$build/work"
