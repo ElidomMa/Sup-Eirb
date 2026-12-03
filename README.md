@@ -1,5 +1,20 @@
 # Sup-Eirb
 
+## État du projet (décembre 2026)
+
+| Élément | État vérifié |
+|---|---|
+| Application desktop Linux X11 (jeu natif, capture, mode jeu jouable, enregistrement, historique) | fonctionnelle, testée sur ce poste |
+| Inférence ONNX Runtime sans PyTorch (CUDA, DirectML, Core ML, OpenVINO, CPU) | Linux testé (CUDA + CPU) ; autres non testés |
+| Bundle Linux PyInstaller (`--self-test`) | construit et vérifié ; AppImage : script prêt, assemblage par la CI |
+| Windows (`Sup-Eirb-Setup.exe`) et macOS (`.dmg`) | construits par GitHub Actions ; **non validés sur machine réelle** |
+| Sup-EirbNet (architecture, entraînement, évaluation, export ONNX) | implémenté ; entraînements en cours sur DeepEIRB |
+
+- Guide utilisateur : [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
+- Documentation développeur : [docs/DEVELOPER.md](docs/DEVELOPER.md)
+- Architecture Sup-EirbNet et mesures : [docs/SUPEIRBNET.md](docs/SUPEIRBNET.md)
+- Audit : [docs/AUDIT.md](docs/AUDIT.md)
+
 ## Application desktop : super-résolution de jeux natifs en temps réel
 
 ```bash
