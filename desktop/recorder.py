@@ -25,8 +25,10 @@ import time
 import cv2
 
 ROOT = Path(__file__).resolve().parents[1]
-SESSIONS_ROOT = ROOT / "artifacts" / "sessions"
-LEGACY_ROOT = ROOT / "artifacts" / "captures"
+from desktop.paths import legacy_captures_dir, sessions_dir
+
+SESSIONS_ROOT = sessions_dir()
+LEGACY_ROOT = legacy_captures_dir()
 FORMAT = "sup-eirb-session/1"
 CSV_FIELDS = ["frame_id", "timestamp", "game", "model", "scale", "backend", "device",
               "input_width", "input_height", "output_width", "output_height",

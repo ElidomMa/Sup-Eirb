@@ -10,3 +10,5 @@ Existing_Models/*/models/
 Existing_Models/*/weights/
 Existing_Models/UNet/checkpoints/
 test_data/
+build/
+dist/

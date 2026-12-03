@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import threading
@@ -22,7 +23,7 @@ from desktop.engines import (BACKEND_LABELS, BACKENDS, METHODS, EngineSpec, cuda
 from desktop.inference import InferenceWorker, Job
 from desktop import backends
 from desktop.play import CAPTURE_LABEL, DEFAULT_HOTKEYS, HOTKEY_LABEL, hotkey_label
-from desktop.recorder import SessionRecorder, list_sessions, load_session
+from desktop.recorder import SESSIONS_ROOT, SessionRecorder, list_sessions, load_session
 from desktop.widgets import MODE_LABELS, MODES, CompareView
 
 REMOTE_CODECS = [("JPEG 95 → JPEG 90 (défaut)", {"out_codec": "jpeg", "quality": 90}),
@@ -243,7 +244,7 @@ class HistoryTab(QWidget):
         self.sessions.blockSignals(False)
 
     def _open_folder(self):
-        target = self.session.path if self.session else Path(__file__).resolve().parents[1] / "artifacts" / "sessions"
+        target = self.session.path if self.session else SESSIONS_ROOT
         target.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
 
@@ -1130,7 +1131,8 @@ def setup_logging() -> Path:
     """Journal persistant (erreurs CUDA, réseau, capture) + traces en cas de plantage natif."""
     import faulthandler
     import logging
-    log_dir = Path(__file__).resolve().parents[1] / "artifacts" / "logs"
+    from desktop.paths import logs_dir
+    log_dir = logs_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
     path = log_dir / f"sup-eirb_{time.strftime('%Y%m%d_%H%M%S')}.log"
     handler = logging.FileHandler(path, encoding="utf-8")
@@ -1156,4 +1158,48 @@ def run(argv=None) -> int:
     app.setApplicationName("Sup-Eirb")
     window = MainWindow(remote)
     window.show()
+    if "--self-test" in argv:  # vérification d'une installation (empaquetage, CI)
+        result = {}
+
+        def check():
+            result.update(self_test(window))
+            print(json.dumps(result, indent=1, ensure_ascii=False), flush=True)
+            window.shutdown()
+            app.exit(0 if result.get("ok") else 1)
+
+        QTimer.singleShot(500, check)
     return app.exec()
+
+
+def self_test(window) -> dict:
+    """Interface construite + inférence réelle de chaque modèle installé (x2, 320×180)."""
+    import sys
+    import numpy as np
+    from desktop import hardware
+    from desktop.engines import create_engine, local_scales
+    from stream_protocol import validation_image
+    image = validation_image()[:180, :320].copy()
+    report = {"platform": sys.platform, "frozen": bool(getattr(sys, "frozen", False)),
+              "torch_loaded": "torch" in sys.modules, "pages": list(window.pages),
+              "backend": window.backend.name, "hardware": hardware.describe(), "models": []}
+    ok = True
+    for method in ("Bicubique", "ESPCN", "U-Net", "SPAN", "EDSR", "Sup-EirbNet Tiny",
+                   "Sup-EirbNet Fast", "Sup-EirbNet Quality"):
+        if 2 not in local_scales(method):
+            continue
+        for backend in (["cuda"] if hardware.gpu_available() else []) + ["cpu"]:
+            row = {"model": method, "backend": backend}
+            try:
+                engine = create_engine(EngineSpec(method, 2, backend))
+                output, _ = engine.process(image)
+                times = [engine.process(image)[1]["inference_ms"] for _ in range(3)]
+                row.update(device=engine.device, output=list(output.shape),
+                           median_ms=round(float(np.median(times)), 2),
+                           ok=output.shape == (360, 640, 3))
+                engine.close()
+            except Exception as exc:
+                row.update(ok=False, error=str(exc))
+            ok &= row["ok"]
+            report["models"].append(row)
+    report["ok"] = ok and bool(report["models"]) and not report["torch_loaded"]
+    return report

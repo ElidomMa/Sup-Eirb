@@ -16,7 +16,9 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "sup-eirb"
 GAMES_FILE = CONFIG_DIR / "games.json"
-LOG_DIR = ROOT / "artifacts" / "logs"
+from desktop.paths import logs_dir
+
+LOG_DIR = logs_dir()
 
 
 @dataclass
@@ -116,6 +118,8 @@ def all_games(path: Path = GAMES_FILE) -> list[Game]:
 def descendants(pid: int) -> set[int]:
     """PID du processus et de tous ses descendants (lecture de /proc)."""
     children: dict[int, list[int]] = {}
+    if not Path("/proc").is_dir():  # Windows, macOS : seul le processus lancé est connu
+        return {pid}
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
@@ -174,6 +178,15 @@ class GameProcess:
         ``flatpak run`` ne transmet pas SIGTERM au jeu isolé : le signal est envoyé à
         chaque descendant, visibles côté hôte (bwrap puis le jeu).
         """
+        if os.name == "nt":  # arbre de processus du jeu uniquement (taskkill /T)
+            if self.running():
+                subprocess.run(["taskkill", "/T", "/PID", str(self.pid)], capture_output=True)
+                try:
+                    self.popen.wait(timeout)
+                except subprocess.TimeoutExpired:
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.pid)],
+                                   capture_output=True)
+            return
         pids = descendants(self.pid) if self.running() else set()
         for pid in pids:
             try:
