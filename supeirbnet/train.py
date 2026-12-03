@@ -228,7 +228,11 @@ def main():
         (output / "run_info.json").write_text(json.dumps({
             "samples": len(train_set), "batch": t["batch"], "iterations": t["iterations"],
             "frames_per_sample": cfg["data"]["frames"], "model": cfg["model"],
-            "scale": cfg["scale"], "parameters": sum(p.numel() for p in model.parameters())}))
+            "scale": cfg["scale"], "parameters": sum(p.numel() for p in model.parameters()),
+            # Versions exactes : comparaisons entre entraînements traçables.
+            "torch": torch.__version__, "cuda": torch.version.cuda,
+            "gpu": torch.cuda.get_device_name(device) if device.type == "cuda" else "cpu",
+            "amp": amp}))
     sampler = DistributedSampler(train_set, world, rank, shuffle=True, seed=t["seed"]) if distributed else None
     loader = DataLoader(train_set, batch_size=t["batch"] // world, shuffle=sampler is None,
                         sampler=sampler, num_workers=t["workers"], pin_memory=True,

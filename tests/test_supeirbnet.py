@@ -122,6 +122,14 @@ class DataTests(unittest.TestCase):
         psnr = 10 * np.log10(255 ** 2 / np.mean((lr - reference) ** 2))
         self.assertGreater(psnr, 50)
 
+    def test_game_render_samples_lr_pixel_centres(self):
+        from supeirbnet.data import render_sample
+        image = np.random.default_rng(0).integers(0, 255, (12, 12, 3), dtype=np.uint8)
+        np.testing.assert_array_equal(render_sample(image, 3), image[1::3, 1::3])
+        centre = image[1:3, 1:3].astype(float).mean(axis=(0, 1))
+        np.testing.assert_allclose(render_sample(image, 4)[0, 0], np.round(centre + 1e-9), atol=1)
+        self.assertEqual(render_sample(image, 2).shape, (6, 6, 3))
+
     def test_synthetic_clip_has_static_hud(self):
         with tempfile.TemporaryDirectory() as folder:
             image = np.random.default_rng(0).integers(0, 255, (200, 300, 3), dtype=np.uint8)

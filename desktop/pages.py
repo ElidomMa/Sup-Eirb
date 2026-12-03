@@ -133,6 +133,15 @@ class ModelsPage(QWidget):
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         layout.addWidget(self.table, 1)
+        from desktop import gpu_pack
+        if gpu_pack.supported():
+            pack = QHBoxLayout()
+            self.pack_label = QLabel("")
+            self.pack_button = QPushButton("")
+            self.pack_button.clicked.connect(self.toggle_gpu_pack)
+            pack.addWidget(self.pack_label, 1)
+            pack.addWidget(self.pack_button)
+            layout.addLayout(pack)
         self.bar = QProgressBar()
         self.bar.hide()
         layout.addWidget(self.bar)
@@ -151,7 +160,39 @@ class ModelsPage(QWidget):
         self.signals.finished.connect(self._finished)
         self.refresh()
 
+    def _update_pack(self):
+        from desktop import gpu_pack
+        if not gpu_pack.supported():
+            return
+        if gpu_pack.installed():
+            self.pack_label.setText("Accélération GPU NVIDIA (CUDA 12, cuDNN 9) : installée — "
+                                    f"active : {'oui' if hardware.gpu_available() else 'redémarrez Sup-Eirb'}")
+            self.pack_button.setText("Supprimer le pack GPU")
+        else:
+            self.pack_label.setText("Accélération GPU NVIDIA : non installée (≈ 2,2 Go, "
+                                    "bibliothèques officielles NVIDIA depuis PyPI).")
+            self.pack_button.setText("Installer le pack GPU NVIDIA")
+
+    def toggle_gpu_pack(self):
+        from desktop import gpu_pack
+        if gpu_pack.installed():
+            gpu_pack.remove()
+            self._update_pack()
+            return
+        self.pack_button.setEnabled(False)
+        self.bar.show()
+
+        def work():
+            try:
+                gpu_pack.install(lambda d, t: self.signals.progress.emit("gpu", d, t))
+                self.signals.finished.emit("gpu", "Pack GPU installé : redémarrez Sup-Eirb.")
+            except Exception as exc:
+                self.signals.finished.emit("gpu", f"Pack GPU : {exc}")
+
+        threading.Thread(target=work, daemon=True).start()
+
     def refresh(self):
+        self._update_pack()
         self.entries = model_registry.load_manifest()
         self.table.setRowCount(len(self.entries))
         for row, entry in enumerate(self.entries):
@@ -192,6 +233,11 @@ class ModelsPage(QWidget):
     def _finished(self, model_id, error):
         self.bar.hide()
         self.download_button.setEnabled(True)
+        if model_id == "gpu":
+            self.pack_button.setEnabled(True)
+            self.window.set_status(error)
+            self._update_pack()
+            return
         self.window.set_status(error or f"{model_id} installé.")
         self.refresh()
         self.window.selector._refresh()

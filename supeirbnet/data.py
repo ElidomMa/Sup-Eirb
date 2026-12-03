@@ -49,6 +49,26 @@ def list_images(root: Path) -> list[Path]:
 # Dégradations
 # --------------------------------------------------------------------------
 
+def render_sample(image: np.ndarray, s: int) -> np.ndarray:
+    """Rendu de jeu en basse résolution : un échantillon au CENTRE de chaque pixel LR.
+
+    Pas de préfiltrage sur l'empreinte s×s : le crénelage des contours et des
+    textures fines est conservé, comme dans un moteur sans anticrénelage.  Le
+    centre d'un pixel LR tombe sur un pixel HR si s est impair, entre quatre
+    pixels HR si s est pair (interpolation bilinéaire = moyenne des 4 pixels
+    centraux).  Un échantillon décentré (phase aléatoire) introduirait des
+    décalages de ±0,5 pixel impossibles à apprendre (mesuré : −4,7 dB en bicubique).
+    """
+    image = image[:image.shape[0] // s * s, :image.shape[1] // s * s]
+    if s % 2:
+        c = (s - 1) // 2
+        return np.ascontiguousarray(image[c::s, c::s])
+    a, b = s // 2 - 1, s // 2
+    total = (image[a::s, a::s].astype(np.uint16) + image[a::s, b::s] + image[b::s, a::s]
+             + image[b::s, b::s])
+    return ((total + 2) // 4).astype(np.uint8)
+
+
 @dataclass
 class Degradation:
     """Chaîne aléatoire HR -> LR.  Les probabilités sont réglables par la configuration."""
@@ -81,10 +101,7 @@ class Degradation:
         h, w = image.shape[0] // s, image.shape[1] // s
         method = params["method"]
         if method == "point":
-            # Rendu de jeu en basse résolution ≈ échantillonnage ponctuel sans
-            # préfiltrage : crénelage réel des contours et des textures fines.
-            dy, dx = params["phase"]
-            lr = image[dy::s, dx::s][:h, :w]
+            lr = render_sample(image, s)[:h, :w]
         elif method in ("bicubic", "bilinear"):
             # Réduction anticrénelée (noyau élargi d'un facteur s), proche de imresize
             # MATLAB utilisé pour DIV2K ; cv2.INTER_CUBIC n'est pas anticrénelé en réduction.

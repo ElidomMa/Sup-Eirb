@@ -80,7 +80,7 @@ def main():
     header = f"{'run':24s} {'état':11s} {'itér.':>8s} {'époq.':>6s} {'perte':>7s} {'PSNR':>7s} {'SSIM':>7s} {'meilleur PSNR':>14s} {'it/s':>6s} {'reste':>6s}"
     print(header)
     print("-" * len(header))
-    for run in sorted(p for p in RUNS.iterdir() if p.is_dir()) if RUNS.is_dir() else []:
+    for run in sorted(p for p in RUNS.iterdir() if p.is_dir() and not p.name.startswith("_")) if RUNS.is_dir() else []:
         s = summary(run)
         best = f"{fmt(s.get('best_psnr'), '.3f')} @{s.get('best_step', '—')}" if "best_psnr" in s else "—"
         print(f"{s['name']:24s} {s['state']:11s} {fmt(s.get('step'), 'd'):>8s} {fmt(s.get('epochs'), '.1f'):>6s} "
