@@ -1,0 +1,13 @@
+# Dépendances de l'application distribuée (sans PyTorch). Utilisé par l'empaquetage et la CI.
+PySide6-Essentials==6.11.3
+numpy==2.2.6
+opencv-python-headless==4.12.0.88
+websockets>=13,<16
+onnxruntime-gpu==1.31.1 ; sys_platform == "linux"
+onnxruntime-directml>=1.20 ; sys_platform == "win32"
+onnxruntime>=1.20 ; sys_platform == "darwin"
+jeepney>=0.8 ; sys_platform == "linux"
+windows-capture>=1.4 ; sys_platform == "win32"
+pyobjc-framework-Quartz>=10 ; sys_platform == "darwin"
+pyobjc-framework-ScreenCaptureKit>=10 ; sys_platform == "darwin"
+pyobjc-framework-libdispatch>=10 ; sys_platform == "darwin"

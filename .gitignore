@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+*.py[cod]
+.pytest_cache/
+artifacts/
+*.part
+# Poids locaux volumineux
+Existing_Models/*/models/
+Existing_Models/*/weights/
+Existing_Models/UNet/checkpoints/
+test_data/
+build/
+dist/
+datasets
+scripts/deepeirb/local.env
+runs/
+results/

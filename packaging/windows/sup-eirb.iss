@@ -1,0 +1,38 @@
+; Installateur Windows : Sup-Eirb-Setup.exe (Inno Setup 6), à partir du dossier PyInstaller.
+;   iscc /DAppVersion=0.1.0 packaging\windows\sup-eirb.iss
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+[Setup]
+AppId={{6C7B2F3E-5A1D-4E8B-9F2A-3D4C5B6A7E81}
+AppName=Sup-Eirb
+AppVersion={#AppVersion}
+AppPublisher=Équipe Sup-Eirb (ENSEIRB-MATMECA)
+DefaultDirName={autopf}\Sup-Eirb
+DefaultGroupName=Sup-Eirb
+OutputDir=..\..\dist
+OutputBaseFilename=Sup-Eirb-Setup
+Compression=lzma2/max
+SolidCompression=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+PrivilegesRequiredOverridesAllowed=dialog
+WizardStyle=modern
+UninstallDisplayIcon={app}\Sup-Eirb.exe
+
+[Languages]
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Files]
+Source: "..\..\build\windows\pyinstaller\Sup-Eirb\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+[Icons]
+Name: "{group}\Sup-Eirb"; Filename: "{app}\Sup-Eirb.exe"
+Name: "{autodesktop}\Sup-Eirb"; Filename: "{app}\Sup-Eirb.exe"; Tasks: desktopicon
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[Run]
+Filename: "{app}\Sup-Eirb.exe"; Description: "{cm:LaunchProgram,Sup-Eirb}"; Flags: nowait postinstall skipifsilent

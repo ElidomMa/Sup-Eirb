@@ -1,0 +1,89 @@
+# Sup-Eirb — documentation développeur
+
+## Organisation
+
+```text
+desktop/            application (PySide6), sans dépendance à PyTorch
+  main_window.py    fenêtre, accueil (jeu, modèle, affichage, captures), historique
+  pages.py          bibliothèque, modèles, paramètres/profils, benchmarks, matériel
+  engines.py        moteurs : bicubique, ESPCN, ONNX (U-Net/SPAN/EDSR), Sup-EirbNet récurrent,
+                    DeepEIRB (WebSocket) ; repli PyTorch seulement si installé
+  hardware.py       fournisseurs ONNX Runtime validés par une vraie inférence, moniteur GPU
+  model_registry.py manifeste models/manifest.json, téléchargement vérifié (SHA-256)
+  gpu_pack.py       pack CUDA 13 / cuDNN 9 facultatif (Linux) chargé en RTLD_GLOBAL
+  backends/         fenêtres, capture et mode jeu : X11, Wayland, Windows, macOS
+  capture.py        worker de capture + emplacement « dernière image » (file à une place)
+  inference.py      worker d'inférence (un thread propriétaire du GPU), repli bicubique
+  play.py           surcouche plein écran ; mode jeu X11 (barrières XFixes)
+  recorder.py       sessions PNG + JSON + CSV (thread, file bornée non bloquante)
+  library.py        jeux et applications installés
+  paths.py          dossiers de données (dépôt : artifacts/ ; installé : dossier utilisateur)
+supeirbnet/         architecture, données, pertes, entraînement, évaluation, export ONNX
+scripts/            export ONNX, profilage, benchmarks, DeepEIRB (files, suivi, évaluation)
+packaging/          PyInstaller, AppImage, Inno Setup, DMG
+.github/workflows/  tests et distributions pour les trois systèmes
+```
+
+## Environnement de développement
+
+```bash
+cd ~/Sup-Eirb
+.venv/bin/python -m pip install -r requirements.txt     # + PyTorch pour l'entraînement
+./launch.sh                                             # application
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m desktop --self-test   # auto-test JSON
+```
+
+## Modèles ONNX
+
+```bash
+.venv/bin/python scripts/export_onnx_models.py --team                     # U-Net, SPAN, EDSR
+.venv/bin/python scripts/export_onnx_models.py --checkpoint runs/tiny_x2/best.pt
+.venv/bin/python scripts/export_onnx_models.py --release-url https://github.com/<dépôt>/releases/download/models-v1
+```
+
+Chaque export est comparé à PyTorch sur une image de type jeu. U-Net est exporté
+sans son complément interne à un multiple de 8 (figé par le traçage) :
+l'application le réalise (`pad = 8` dans le manifeste). Les fichiers sont
+écrits dans le dossier de modèles utilisateur et décrits dans
+`models/manifest.json` (taille, SHA-256, URL), à publier comme ressources
+d'une GitHub Release.
+
+## Empaquetage
+
+```bash
+packaging/linux/build_appimage.sh          # dist/Sup-Eirb.AppImage (télécharge appimagetool)
+packaging/macos/build_dmg.sh               # sur un Mac
+# Windows : PyInstaller puis ISCC packaging\windows\sup-eirb.iss (voir la CI)
+```
+
+Le bundle PyInstaller exclut PyTorch ; l'auto-test (`--self-test`) vérifie la
+fenêtre et chaque modèle installé sur GPU et CPU, et échoue si PyTorch est chargé.
+
+## Entraînement sur DeepEIRB
+
+```bash
+rsync -az --exclude=.venv --exclude=artifacts --exclude=Existing_Models --exclude=test_data \
+      --exclude=.git --exclude=runs ~/Sup-Eirb/ <utilisateur>@deepeirb:/data1/<utilisateur>/Sup-Eirb/
+ssh <utilisateur>@deepeirb
+cd /data1/<utilisateur>/Sup-Eirb
+scripts/deepeirb/inspect.sh                              # GPU, disque, datasets
+ln -s ../datasets datasets                                # datasets à côté du dépôt
+.venv/bin/python -m supeirbnet.prepare subimages --source datasets/DIV2K_train_HR \
+      --output datasets/DIV2K_train_sub
+.venv/bin/python -m supeirbnet.prepare split-valid --source datasets/DIV2K_valid_HR \
+      --output datasets/DIV2K_split
+.venv/bin/python scripts/deepeirb/make_configs.py
+tmux new -d -s gpu0 'scripts/deepeirb/queue_worker.sh 0'    # file runs/queue.txt
+scripts/deepeirb/evaluate_all.sh                          # après entraînement
+```
+
+Suivi depuis le PC : `scripts/deepeirb/monitor.sh -w`. Relancer un travailleur
+reprend automatiquement un entraînement interrompu (`last.pt`).
+
+## Principes à respecter
+
+- Une seule image en attente entre capture, inférence et affichage.
+- Aucun repli silencieux : backend refusé si la sonde échoue ; repli bicubique
+  signalé à l'utilisateur.
+- Aucune valeur de performance ou de qualité non mesurée dans la documentation.

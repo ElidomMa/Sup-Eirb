@@ -1,0 +1,104 @@
+# Tests et distributions Sup-Eirb : AppImage (Linux), Sup-Eirb-Setup.exe (Windows),
+# Sup-Eirb.dmg (macOS Apple Silicon et Intel).  Une étiquette v* publie une GitHub Release.
+name: build
+
+on:
+  push:
+    branches: [main, outil]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Dépendances (application + PyTorch CPU pour Sup-EirbNet)
+        run: |
+          sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0
+          pip install -r requirements-app.txt pyyaml onnx
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Tests unitaires
+        env: {QT_QPA_PLATFORM: offscreen}
+        run: python -m unittest tests.test_desktop tests.test_onnx_engines tests.test_supeirbnet tests.test_capture_history -v
+
+  linux:
+    needs: tests
+    runs-on: ubuntu-22.04   # glibc 2.35 : compatible avec les distributions plus récentes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0 libfuse2
+      - name: AppImage
+        run: packaging/linux/build_appimage.sh
+      - name: Auto-test de l'AppImage
+        env: {QT_QPA_PLATFORM: offscreen}
+        run: dist/Sup-Eirb.AppImage --appimage-extract-and-run --self-test
+      - uses: actions/upload-artifact@v4
+        with: {name: Sup-Eirb-linux, path: dist/Sup-Eirb.AppImage}
+
+  windows:
+    needs: tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: PyInstaller
+        run: |
+          pip install -r requirements-app.txt "pyinstaller>=6.11"
+          pyinstaller --noconfirm --clean --distpath build/windows/pyinstaller --workpath build/windows/work packaging/sup-eirb.spec
+      - name: Auto-test
+        env: {QT_QPA_PLATFORM: offscreen}
+        shell: bash
+        run: build/windows/pyinstaller/Sup-Eirb/Sup-Eirb.exe --self-test
+      - name: Installateur Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ github.ref_name }}" packaging\windows\sup-eirb.iss
+      - uses: actions/upload-artifact@v4
+        with: {name: Sup-Eirb-windows, path: dist/Sup-Eirb-Setup.exe}
+
+  macos:
+    needs: tests
+    strategy:
+      matrix:
+        include:
+          - {runner: macos-15, arch: arm64, label: AppleSilicon}
+          - {runner: macos-15-intel, arch: x86_64, label: Intel}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: DMG
+        run: packaging/macos/build_dmg.sh && mv dist/Sup-Eirb.dmg dist/Sup-Eirb-macOS-${{ matrix.label }}.dmg
+      - name: Auto-test
+        env: {QT_QPA_PLATFORM: offscreen}
+        run: build/macos/pyinstaller/Sup-Eirb.app/Contents/MacOS/Sup-Eirb --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sup-Eirb-macos-${{ matrix.label }}
+          path: dist/Sup-Eirb-macOS-*.dmg
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: dist, merge-multiple: true}
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          draft: true
