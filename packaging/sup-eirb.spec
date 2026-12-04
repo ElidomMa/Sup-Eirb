@@ -7,7 +7,8 @@ root = Path(SPECPATH).parent
 datas = [(str(root / "models" / "manifest.json"), "models"),
          (str(root / "models" / "probe.onnx"), "models"),
          (str(root / "models" / "espcn"), "models/espcn"),
-         (str(root / "models" / "supeirbnet"), "models/supeirbnet")]
+         (str(root / "models" / "supeirbnet"), "models/supeirbnet"),
+         (str(root / "packaging" / "icons" / "sup-eirb-256.png"), "packaging/icons")]
 hidden = ["desktop.pages", "desktop.backends", "stream_protocol", "remote_inference",
           "super_resolution"]
 if sys.platform.startswith("win"):
@@ -28,6 +29,6 @@ coll = COLLECT(exe, a.binaries, a.datas, name="Sup-Eirb")
 if sys.platform == "darwin":
     app = BUNDLE(coll, name="Sup-Eirb.app", icon=icon if Path(icon).exists() else None,
                  bundle_identifier="fr.enseirb.supeirb",
-                 info_plist={"NSHighResolutionCapable": True,
+                 info_plist={"NSHighResolutionCapable": True, "CFBundleDisplayName": "Sup-Eirb Studio",
                              "NSScreenCaptureUsageDescription":
                                  "Sup-Eirb capture la fenêtre du jeu pour la super-résolution."})

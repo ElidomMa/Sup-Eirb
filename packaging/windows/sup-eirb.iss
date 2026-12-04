@@ -5,7 +5,8 @@
 #endif
 [Setup]
 AppId={{6C7B2F3E-5A1D-4E8B-9F2A-3D4C5B6A7E81}
-AppName=Sup-Eirb
+AppName=Sup-Eirb Studio
+SetupIconFile=..\sup-eirb.ico
 AppVersion={#AppVersion}
 AppPublisher=Équipe Sup-Eirb (ENSEIRB-MATMECA)
 DefaultDirName={autopf}\Sup-Eirb
@@ -28,8 +29,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Source: "..\..\build\windows\pyinstaller\Sup-Eirb\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{group}\Sup-Eirb"; Filename: "{app}\Sup-Eirb.exe"
-Name: "{autodesktop}\Sup-Eirb"; Filename: "{app}\Sup-Eirb.exe"; Tasks: desktopicon
+Name: "{group}\Sup-Eirb Studio"; Filename: "{app}\Sup-Eirb.exe"
+Name: "{autodesktop}\Sup-Eirb Studio"; Filename: "{app}\Sup-Eirb.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked

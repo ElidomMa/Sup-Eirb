@@ -32,8 +32,8 @@ cp packaging/sup-eirb.png "$appdir/sup-eirb.png"
 cat > "$appdir/sup-eirb.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=Sup-Eirb
-Comment=Super-résolution de jeux en temps réel
+Name=Sup-Eirb Studio
+Comment=AI Real-Time Super Resolution
 Exec=Sup-Eirb
 Icon=sup-eirb
 Categories=Game;Graphics;

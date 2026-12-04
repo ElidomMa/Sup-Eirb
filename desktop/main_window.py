@@ -9,7 +9,7 @@ import threading
 import time
 
 from PySide6.QtCore import QObject, QPoint, QSettings, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFileDialog, QFormLayout,
                                QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
@@ -379,7 +379,7 @@ class MainWindow(QMainWindow):
     def __init__(self, remote_url: str):
         super().__init__()
         from desktop import __version__
-        self.setWindowTitle(f"Sup-Eirb {__version__} — super-résolution de jeux en temps réel")
+        self.setWindowTitle(f"Sup-Eirb Studio {__version__} — AI Real-Time Super Resolution")
         self.setStyleSheet(STYLE)
         self.remote_url = remote_url
         self.session_kind = session_type()
@@ -1157,6 +1157,10 @@ def run(argv=None) -> int:
         os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
     app = QApplication(argv)
     app.setApplicationName("Sup-Eirb")
+    app.setDesktopFileName("sup-eirb-studio")  # association au lanceur (dock GNOME, Wayland)
+    icon = Path(__file__).resolve().parents[1] / "packaging" / "icons" / "sup-eirb-256.png"
+    if icon.is_file():
+        app.setWindowIcon(QIcon(str(icon)))
     window = MainWindow(remote)
     window.show()
     if "--self-test" in argv:  # vérification d'une installation (empaquetage, CI)
