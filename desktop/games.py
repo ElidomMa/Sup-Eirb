@@ -157,10 +157,13 @@ class GameProcess:
         if environment.get("XDG_SESSION_TYPE") == "wayland" and environment.get("DISPLAY"):
             environment.setdefault("SDL_VIDEODRIVER", "x11")  # fenêtre XWayland capturable
         self.started_at = time.time()
+        # Jeu lancé par chemin absolu : il démarre dans son dossier (données relatives).
+        program = Path(self.command[0]) if self.command else None
+        cwd = str(program.parent) if program and program.is_absolute() and program.is_file() else None
         with open(self.log_path, "wb") as log:
             self.popen = subprocess.Popen(self.command, stdin=subprocess.DEVNULL, stdout=log,
                                           stderr=subprocess.STDOUT, env=environment,
-                                          start_new_session=True)
+                                          start_new_session=True, cwd=cwd)
 
     @property
     def pid(self) -> int:
