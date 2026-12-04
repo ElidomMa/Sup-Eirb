@@ -11,14 +11,15 @@ import numpy as np
 import stream_protocol
 from desktop import games
 from desktop.capture import Frame, LatestSlot
-from desktop.engines import EngineCache, EngineSpec, scales_for
+from desktop.engines import EngineCache, EngineSpec, cuda_available, scales_for
 from desktop.inference import AUTO_LADDER, InferenceWorker, Result, limit_size
 from desktop.recorder import SessionRecorder, list_sessions, load_session
 from desktop.x11 import WindowInfo
+from desktop.play import hotkey_label
 
 
-def window(xid, wm_class="", pid=None, width=640, height=360):
-    return WindowInfo(xid, "titre", wm_class, pid, 0, 0, width, height, True)
+def window(xid, wm_class="", pid=None, width=640, height=360, title="titre"):
+    return WindowInfo(xid, title, wm_class, pid, 0, 0, width, height, True)
 
 
 class ProtocolTests(unittest.TestCase):
@@ -69,6 +70,16 @@ class PipelineTests(unittest.TestCase):
 
 
 class WindowMatchTests(unittest.TestCase):
+    def test_quit_hotkey_label_uses_control_shift(self):
+        self.assertEqual(hotkey_label("F12", "quit"), "Ctrl+Maj+F12")
+        self.assertEqual(hotkey_label("F9", "capture"), "Ctrl+F9")
+
+    def test_steam_shortcut_is_detected_as_launcher_handoff(self):
+        steam_game = games.Game("Firewatch", ["steam", "steam://rungameid/2680190"])
+        direct_game = games.Game("Jeu", ["/usr/bin/jeu"])
+        self.assertTrue(games.launches_via_steam(steam_game))
+        self.assertFalse(games.launches_via_steam(direct_game))
+
     def test_priority_pid_then_class_then_unique_new_window(self):
         game = games.Game("Jeu", ["jeu"], window_class=r"(?i)supertuxkart")
         own = window(1, "python3", pid=100)
@@ -81,6 +92,23 @@ class WindowMatchTests(unittest.TestCase):
         new = window(5, "perso", pid=999)
         self.assertIs(games.match_window([own, old, new], custom, set(), {1, 2}, 100), new)
         self.assertIsNone(games.match_window([own, old], custom, set(), {1, 2}, 100))
+
+    def test_steam_game_window_is_matched_by_title(self):
+        game = games.Game("Firewatch", ["steam", "steam://rungameid/2680190"])
+        firewatch = window(5, pid=999, title="Firewatch")
+        self.assertIs(games.match_window([firewatch], game, set(), {5}, 100), firewatch)
+
+    def test_steam_launcher_window_is_not_matched_as_game(self):
+        game = games.Game("Firewatch", ["steam", "steam://rungameid/2680190"])
+        launcher = window(6, wm_class="steam", pid=50, title="Steam")
+        self.assertIsNone(games.match_window([launcher], game, {50}, set(), 100))
+
+    def test_steam_launcher_pid_does_not_beat_game_title(self):
+        game = games.Game("Firewatch", ["steam", "steam://rungameid/2680190"])
+        launcher = window(6, wm_class="steam", pid=50, title="Steam")
+        firewatch = window(7, wm_class="fw.x86_64.fw.x86_64", pid=51, title="Firewatch")
+        self.assertIs(games.match_window([launcher, firewatch], game, {50, 51}, set(), 100),
+                      firewatch)
 
     def test_own_windows_are_never_selected(self):
         game = games.Game("Jeu", ["jeu"], window_class=".*")
@@ -106,6 +134,13 @@ class RemoteCatalogTests(unittest.TestCase):
         legacy = {"scale": 3, "models": ["U-Net", "SPAN"]}
         self.assertEqual(scales_for("SPAN", "remote", legacy), (3,))
         self.assertEqual(scales_for("Bicubique", "remote", None), (2, 3, 4))
+
+    def test_firewatch_can_use_torch_cuda_without_onnx_cuda(self):
+        with patch("desktop.engines.hardware.gpu_available", return_value=False), \
+                patch("desktop.engines._torch_cuda", return_value=True), \
+                patch("desktop.engines._torch_weights", return_value=(2,)):
+            self.assertTrue(cuda_available("U-Net-Firewatch"))
+            self.assertFalse(cuda_available("ESPCN"))
 
     def test_engine_cache_loads_once_and_limits_gpu_models(self):
         created = []

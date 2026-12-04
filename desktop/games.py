@@ -111,6 +111,10 @@ def all_games(path: Path = GAMES_FILE) -> list[Game]:
     return builtin_games() + load_custom_games(path)
 
 
+def launches_via_steam(game: Game) -> bool:
+    return any(argument.startswith("steam://rungameid/") for argument in game.command)
+
+
 # --------------------------------------------------------------------------
 # Processus
 # --------------------------------------------------------------------------
@@ -210,11 +214,18 @@ class GameProcess:
 def match_window(windows, game: Game, pids: set[int], ignored: set[int], own_pid: int):
     """Choisit la fenêtre du jeu parmi les fenêtres clientes X11.
 
-    Priorité : PID du jeu ou de ses descendants, puis WM_CLASS attendu, puis une
-    fenêtre unique apparue après le lancement.  Les fenêtres de Sup-Eirb sont
-    toujours exclues pour éviter toute capture récursive.
+    Priorité : PID du jeu ou de ses descendants, puis WM_CLASS attendu et titre.
+    Le fallback sur une fenêtre unique est désactivé pour Steam, qui ouvre son
+    propre client avant le jeu. Les fenêtres de Sup-Eirb sont toujours exclues.
     """
     candidates = [w for w in windows if w.pid != own_pid and w.width > 32 and w.height > 32]
+    if launches_via_steam(game):
+        candidates = [w for w in candidates
+                      if "steam" not in w.wm_class.casefold()
+                      and "steam" not in w.title.casefold()]
+        by_title = [w for w in candidates if game.name.casefold() in w.title.casefold()]
+        if by_title:
+            return max(by_title, key=lambda w: w.width * w.height)
     by_pid = [w for w in candidates if w.pid in pids]
     if by_pid:
         return max(by_pid, key=lambda w: w.width * w.height)
@@ -223,5 +234,10 @@ def match_window(windows, game: Game, pids: set[int], ignored: set[int], own_pid
         by_class = [w for w in candidates if pattern.search(w.wm_class)]
         if by_class:
             return max(by_class, key=lambda w: w.width * w.height)
+    by_title = [w for w in candidates if game.name.casefold() in w.title.casefold()]
+    if by_title:
+        return max(by_title, key=lambda w: w.width * w.height)
+    if launches_via_steam(game):
+        return None
     fresh = [w for w in candidates if w.xid not in ignored]
     return fresh[0] if len(fresh) == 1 else None

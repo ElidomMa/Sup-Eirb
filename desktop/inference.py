@@ -33,7 +33,7 @@ def limit_size(image: np.ndarray, limit: tuple[int, int] | None) -> np.ndarray:
     if ratio >= 1:
         return image
     size = (max(2, round(width * ratio)), max(2, round(height * ratio)))
-    return cv2.resize(image, size, interpolation=cv2.INTER_AREA)
+    return cv2.resize(image, size, interpolation=cv2.INTER_CUBIC)
 
 
 @dataclass

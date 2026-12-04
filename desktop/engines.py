@@ -36,8 +36,8 @@ DEFAULT_REMOTE_URL = "http://127.0.0.1:18000"
 REMOTE_MAX_INPUT = (640, 360)
 
 SUPEIRBNET = ("Sup-EirbNet Tiny", "Sup-EirbNet Fast", "Sup-EirbNet Quality")
-METHODS = ("Original", "Bicubique", "ESPCN", "U-Net", "SPAN", "EDSR") + SUPEIRBNET
-TRAINED = ("U-Net", "SPAN", "EDSR")
+METHODS = ("Original", "Bicubique", "ESPCN", "U-Net", "U-Net-Firewatch", "SPAN", "EDSR") + SUPEIRBNET
+TRAINED = ("U-Net", "U-Net-Firewatch", "SPAN", "EDSR")
 # « cuda » désigne le GPU local quel que soit le fournisseur ONNX Runtime retenu
 # (CUDA, DirectML, Core ML, OpenVINO) : la clé est conservée pour les réglages existants.
 BACKENDS = ("cuda", "cpu", "remote")
@@ -61,9 +61,11 @@ class EngineSpec:
 # Disponibilité
 # --------------------------------------------------------------------------
 
-def cuda_available() -> bool:
-    """Un GPU local est utilisable par ONNX Runtime (vérifié par une vraie inférence)."""
-    return hardware.gpu_available()
+def cuda_available(method: str | None = None) -> bool:
+    """Retourne si le backend GPU requis par le modèle est réellement disponible."""
+    if hardware.gpu_available():
+        return True
+    return method == "U-Net-Firewatch" and _torch_cuda() and bool(_torch_weights(method))
 
 
 def cuda_name() -> str:
@@ -109,7 +111,7 @@ def scales_for(method: str, backend: str, remote_info: dict | None = None) -> tu
         if catalog is not None:
             return tuple(catalog.get(method, ()))
         return (int(remote_info["scale"]),) if method in remote_info.get("models", ()) else ()
-    if backend == "cuda" and not cuda_available():
+    if backend == "cuda" and not cuda_available(method):
         return ()
     return local_scales(method)
 
@@ -610,7 +612,7 @@ def create_engine(spec: EngineSpec, remote_url: str = DEFAULT_REMOTE_URL,
         if info and "stream" in info:
             return RemoteStreamEngine(spec, remote_url, **(remote_options or {}))
         return RemoteEngine(spec, remote_url)  # ancien serveur : HTTP /infer
-    if spec.backend == "cuda" and not cuda_available():
+    if spec.backend == "cuda" and not cuda_available(spec.method):
         raise ModelError("Aucun GPU utilisable : choisissez le backend CPU.")
     if spec.method == "ESPCN":
         return EspcnEngine(spec)

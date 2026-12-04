@@ -123,7 +123,7 @@ class SpecSelector(QWidget):
     def _refresh(self):
         model = self.backend.model()
         for row, key in enumerate(BACKENDS):
-            enabled = {"cuda": cuda_available(), "cpu": True,
+            enabled = {"cuda": cuda_available(self.method.currentText()), "cpu": True,
                        "remote": self.remote_info is not None}[key]
             model.item(row).setEnabled(enabled)
         current = self.scale.currentData()
@@ -151,7 +151,7 @@ class SpecSelector(QWidget):
             return "Serveur DeepEIRB injoignable (tunnel SSH ?)."
         if backend == "remote":
             return f"{method} n'est pas servi par DeepEIRB ({', '.join(self.remote_info.get('models', []))})."
-        if backend == "cuda" and not cuda_available():
+        if backend == "cuda" and not cuda_available(method):
             return "CUDA indisponible sur ce poste."
         return f"Aucun poids {method} disponible."
 
@@ -531,7 +531,8 @@ class MainWindow(QMainWindow):
         box_layout = QVBoxLayout(box)
         self.mode_buttons = _segmented(MODE_LABELS, box_layout, self.set_view_mode, "side",
                                        columns=2)
-        self.play_button = QPushButton("⛶ Plein écran jouable")
+        self.play_button = QPushButton("⛶ Plein écran jouable" if self.backend.supports_play
+                           else "⛶ Vue améliorée plein écran")
         self.play_button.setObjectName("primary")
         self.play_button.setToolTip(f"Rendu super-résolu en plein écran, commandes envoyées au "
                                     f"jeu. {HOTKEY_LABEL} pour quitter.")
@@ -597,7 +598,12 @@ class MainWindow(QMainWindow):
         self.nav.currentRowChanged.connect(self._page_changed)
         self.nav.setCurrentRow(0)
         QShortcut(QKeySequence(Qt.Key.Key_F9), self, self.manual_capture)
-        QShortcut(QKeySequence(Qt.Key.Key_F11), self, self.toggle_window_fullscreen)
+        fullscreen_shortcut = QShortcut(QKeySequence(Qt.Key.Key_F11), self)
+        fullscreen_shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        fullscreen_shortcut.activated.connect(self.toggle_window_fullscreen)
+        exit_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
+        exit_shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        exit_shortcut.activated.connect(self.exit_fullscreen)
         self.resize(1400, 860)
 
     def show_page(self, key: str):
@@ -712,7 +718,7 @@ class MainWindow(QMainWindow):
         if state is None or game is None:
             self.finder_timer.stop()
             return
-        if process is not None and not process.running():
+        if process is not None and not process.running() and not games_mod.launches_via_steam(game):
             self.finder_timer.stop()
             self.finder_state = None
             tail = ""
@@ -776,7 +782,8 @@ class MainWindow(QMainWindow):
         self.game_window = None
         if self.play.active:
             self.play.stop(reason)
-        if self.process is not None and self.process.running() and self.game is not None:
+        if self.process is not None and self.game is not None and (
+            self.process.running() or games_mod.launches_via_steam(self.game)):
             # La fenêtre a pu être recréée (changement de résolution dans le jeu).
             self.set_status(f"{reason} Nouvelle recherche de la fenêtre…")
             self.finder_state = {"ignored": set(), "deadline": time.monotonic() + 30,
@@ -1002,6 +1009,9 @@ class MainWindow(QMainWindow):
         if self.play.active:
             self.play.stop("Mode jeu quitté.")
             return
+        if not self.backend.supports_play and self.isFullScreen():
+            self.exit_fullscreen()
+            return
         if self.capture is None or self.game_window is None:
             self.set_status("Lancez d'abord un jeu : sa fenêtre doit être détectée.")
             return
@@ -1016,7 +1026,8 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.warning(self, "Mode jeu indisponible", str(exc))
             return
-        self.play_button.setText(f"Quitter le mode jeu ({hotkey_label(self.hotkeys['quit'])})")
+        self.play_button.setText(
+            f"Quitter le mode jeu ({hotkey_label(self.hotkeys['quit'], 'quit')})")
         self.showMinimized()  # une seule image visible : le rendu super-résolu
         if self.last_result is not None:
             self.play.set_frame(self.last_result.output, self._hud(self.last_result))
@@ -1082,13 +1093,30 @@ class MainWindow(QMainWindow):
             "quitter.")
         self.set_view_mode("enhanced")
         self.mode_buttons["enhanced"].setChecked(True)
+        self.play_button.setText("Quitter le plein écran")
         self.showFullScreen()
 
     def toggle_window_fullscreen(self):
-        self.showNormal() if self.isFullScreen() else self.showFullScreen()
+        if self.isFullScreen():
+            self.exit_fullscreen()
+        else:
+            self.showFullScreen()
+            if not self.backend.supports_play:
+                self.play_button.setText("Quitter le plein écran")
+
+    def exit_fullscreen(self):
+        if not self.isFullScreen():
+            return
+        self.showNormal()
+        if not self.backend.supports_play:
+            self.play_button.setText("⛶ Vue améliorée plein écran")
 
     # ---------------------------------------------------------- fermeture
     def closeEvent(self, event):
+        if self.isFullScreen() and not self.backend.supports_play:
+            event.ignore()
+            self.exit_fullscreen()
+            return
         if self.process is not None and self.process.running():
             answer = QMessageBox.question(
                 self, "Fermer Sup-Eirb", "Arrêter aussi le jeu ?",
