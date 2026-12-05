@@ -1,0 +1,31 @@
+# --- Confidentialité & environnement local (chemins /home/<user>/, clés, IDE) ---
+__pycache__/
+*.py[cod]
+*$py.class
+.vscode/
+.idea/
+.ipynb_checkpoints/
+.env
+*.env
+*.pem
+*.key
+
+# --- Dataset DIV2K (~4.3 Go + redistribution publique non autorisée par la licence) ---
+data/
+
+# --- Poids des modèles PyTorch (~108 Mo au total dans checkpoints*) ---
+# Astuce : si vous devez rendre UN modèle précis (12 Mo < limite GitHub de 100 Mo),
+# utilisez : git add -f checkpoints_v2_l1/unet_x4_best.pt
+checkpoints*/
+*.pt
+*.pth
+
+# --- Archives et fichiers temporaires système ---
+*.zip
+*.tar
+*.tar.gz
+.DS_Store
+Thumbs.db
+*~
+*.swp
+

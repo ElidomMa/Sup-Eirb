@@ -1,6 +1,0 @@
-numpy==2.2.6
-opencv-python-headless==4.12.0.88
-fastapi>=0.115,<1
-uvicorn>=0.30,<1
-websockets>=13,<16  # point d'accès /ws (flux binaire persistant)
-# Utiliser le PyTorch CUDA déjà installé sur DeepEIRB.

@@ -1,0 +1,6 @@
+0801  bicubique 29.11 dB | U-Net 30.20 dB | gain +1.09 dB
+0804  bicubique 27.03 dB | U-Net 28.30 dB | gain +1.28 dB
+0810  bicubique 27.05 dB | U-Net 27.76 dB | gain +0.70 dB
+0823  bicubique 25.79 dB | U-Net 26.58 dB | gain +0.79 dB
+0829  bicubique 27.31 dB | U-Net 27.76 dB | gain +0.45 dB
+0853  bicubique 32.91 dB | U-Net 35.17 dB | gain +2.26 dB
