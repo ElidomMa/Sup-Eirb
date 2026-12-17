@@ -65,7 +65,9 @@ def cuda_available(method: str | None = None) -> bool:
     """Retourne si le backend GPU requis par le modèle est réellement disponible."""
     if hardware.gpu_available():
         return True
-    return method == "U-Net-Firewatch" and _torch_cuda() and bool(_torch_weights(method))
+    if method is None:
+        return False
+    return method in TRAINED and _torch_cuda() and bool(_torch_weights(method))
 
 
 def cuda_name() -> str:
