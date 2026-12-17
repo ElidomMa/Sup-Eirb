@@ -46,7 +46,7 @@ elles n'ont pas été validées sur une vraie machine.
 Dans un terminal :
 
 ```bash
-curl -fLO https://raw.githubusercontent.com/ElidomMa/Sup-Eirb/v0.2.0/install.sh
+curl -fLO https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.2.0/install.sh
 bash install.sh
 ```
 
@@ -123,6 +123,23 @@ Une image 1920×1080 de DIV2K est réduite puis réagrandie
 | ×3 | 31,24 | 32,48 | — | 32,67 | **33,36** |
 | ×4 | 29,10 | 30,08 | 30,35 | **30,84** | 30,79 |
 
+**En jeu** : Xonotic, 640×360 → 1280×720 (×2), mode plein écran jouable, 30 s de
+partie avec des robots. Mesuré le 17/12/2026
+([docs/results/](docs/results/)).
+
+| Modèle | Images super-résolues affichées | Latence du modèle (médiane / p95) | Latence capture → écran (médiane) | GPU / mémoire GPU |
+|---|---|---|---|---|
+| U-Net ×2 | 20,7 i/s | 64 / 76 ms | 69 ms | 90 % / 448 Mio |
+| SPAN ×2 | 7,5 i/s | 144 / 151 ms | 148 ms | 99 % / 1 156 Mio |
+| EDSR ×2 | 3,8 i/s | 276 / 282 ms | 280 ms | 100 % / 1 892 Mio |
+
+Les vérifications suivantes réussissent :
+- le clavier reste au jeu, la souris est confinée et la caméra suit la souris ;
+- le raccourci `Ctrl+F6` active et désactive la super-résolution ;
+- aucune boucle de capture ;
+- le secours bicubique se déclenche sans interruption ;
+- le jeu tourne toujours à la fin du test.
+
 En résumé, avec une GTX 1650 :
 - **U-Net** est le seul réseau assez rapide pour le temps réel : 23 à 31 images/s
   en sortie 720p ou 1080p.
@@ -135,8 +152,9 @@ En résumé, avec une GTX 1650 :
 - U-Net v2 n'existe qu'en ×4 : c'est le seul checkpoint v2 publié par l'équipe.
 - Les jeux protégés par un anti-triche peuvent refuser la capture. Sup-Eirb ne
   contourne aucune protection.
-- La latence ajoutée est égale au temps du modèle plus environ une image
-  d'affichage.
+- La latence capture → écran va de 69 ms (U-Net ×2) à 280 ms (EDSR ×2) sur
+  GTX 1650 : seul U-Net reste confortable pour jouer ; SPAN et EDSR servent
+  surtout à comparer la qualité.
 
 ## Dépannage
 

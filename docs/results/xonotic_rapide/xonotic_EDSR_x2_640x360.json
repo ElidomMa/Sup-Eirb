@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-17 19:03:40",
+  "log": "artifacts/logs/sup-eirb_20261217_190339.log",
+  "spec": "EDSR x2 (cuda)",
+  "source": "640x360",
+  "jeu": "xonotic",
+  "enregistrement_intervalle_s": 0.0,
+  "processus_jeu": "xonotic-linux64-sdl",
+  "duree_s": 30.7,
+  "images_sr": 116,
+  "fps_moyen": 3.78,
+  "fps_min_1s": 3,
+  "fps_p5_1s": 3.0,
+  "secondes_sous_30fps": 30,
+  "fps_capture": 59.98,
+  "fps_affiches": 3.78,
+  "sorties": [
+    "1280x720"
+  ],
+  "etapes_ms_mediane": {
+    "capture": 3.91,
+    "attente_avant_inference": 10.3,
+    "inference": 266.46,
+    "affichage": 3.75
+  },
+  "etapes_ms_p95": {
+    "capture": 7.77,
+    "attente_avant_inference": 14.98,
+    "inference": 268.11,
+    "affichage": 8.58
+  },
+  "cpu_sup_eirb_pct_coeur": 154.8,
+  "cpu_jeu_pct_coeur": 66.0,
+  "cpu_systeme_pct": 43.4,
+  "coeurs": 8,
+  "ram_jeu_mib_max": 821.7,
+  "latence_sr_ms_mediane": 276.46,
+  "latence_sr_ms_p95": 281.91,
+  "latence_affichage_ms_mediane": 280.05,
+  "latence_affichage_ms_p95": 287.59,
+  "entrees": [
+    640
+  ],
+  "images_secours_bicubique": 0,
+  "ui_tick_ms_p99": 15.16,
+  "ui_tick_ms_max": 21.3,
+  "gpu_util_moyenne": 99.9,
+  "gpu_util_max": 100,
+  "vram_processus_mib_max": 1892,
+  "vram_totale_mib_max": 1900,
+  "rss_debut_mib": 1050.0,
+  "rss_fin_mib": 1056.4,
+  "enregistrement": {
+    "ecrites": 0,
+    "ignorees": 0,
+    "erreur": null
+  },
+  "jeu_toujours_actif": true
+}
