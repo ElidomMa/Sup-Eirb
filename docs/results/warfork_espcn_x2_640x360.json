@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-17 17:19:49",
+  "log": "artifacts/logs/sup-eirb_20261217_171949.log",
+  "spec": "ESPCN x2 (cuda)",
+  "source": "640x360",
+  "jeu": "warfork",
+  "enregistrement_intervalle_s": 0.0,
+  "controles": {
+    "focus_clavier_au_jeu": true,
+    "souris_confinee_au_jeu": true,
+    "fenetre_sous_le_pointeur": "0x6001d7",
+    "boucle_de_capture": {
+      "images_verifiees": 70,
+      "part_max_magenta": 0.0,
+      "absente": true
+    },
+    "jeu_reactif_au_clavier": true,
+    "sr_on_off": {
+      "apres_premier_appui": "Original",
+      "apres_second_appui": "ESPCN",
+      "ok": true
+    },
+    "mode_jeu_toujours_actif": true,
+    "camera_souris": true
+  },
+  "processus_jeu": "warfork.x86_64",
+  "duree_s": 61.5,
+  "images_sr": 3693,
+  "fps_moyen": 60.01,
+  "fps_min_1s": 59,
+  "fps_p5_1s": 60.0,
+  "secondes_sous_30fps": 0,
+  "fps_capture": 60.01,
+  "fps_affiches": 59.97,
+  "sorties": [
+    "1280x720"
+  ],
+  "etapes_ms_mediane": {
+    "capture": 4.05,
+    "attente_avant_inference": 0.1,
+    "inference": 11.32,
+    "affichage": 4.19
+  },
+  "etapes_ms_p95": {
+    "capture": 7.74,
+    "attente_avant_inference": 1.12,
+    "inference": 13.02,
+    "affichage": 7.74
+  },
+  "cpu_sup_eirb_pct_coeur": 209.8,
+  "cpu_jeu_pct_coeur": 34.2,
+  "cpu_systeme_pct": 46.1,
+  "coeurs": 8,
+  "ram_jeu_mib_max": 316.5,
+  "latence_sr_ms_mediane": 11.53,
+  "latence_sr_ms_p95": 13.37,
+  "latence_affichage_ms_mediane": 16.35,
+  "latence_affichage_ms_p95": 19.45,
+  "entrees": [
+    640
+  ],
+  "images_secours_bicubique": 0,
+  "ui_tick_ms_p99": 17.05,
+  "ui_tick_ms_max": 33.2,
+  "gpu_util_moyenne": 65.1,
+  "gpu_util_max": 66,
+  "vram_processus_mib_max": 350,
+  "vram_totale_mib_max": 358,
+  "rss_debut_mib": 970.2,
+  "rss_fin_mib": 974.4,
+  "enregistrement": {
+    "ecrites": 0,
+    "ignorees": 0,
+    "erreur": null
+  },
+  "jeu_toujours_actif": true,
+  "secours": {
+    "images": 600,
+    "toutes_bicubiques": true,
+    "fps": 60.0,
+    "message": "U-Net x2 indisponible : Serveur distant inaccessible : <urlopen error [Errno 111] Connexion refusée>. Vérifiez le serveur et le tunnel SSH. — interpolation bicubique en attendant (nouvel essai toutes les 3 s).",
+    "jeu_actif": true,
+    "mode_jeu_actif": true
+  }
+}

@@ -1,0 +1,7 @@
+{"gpu": "defaut", "renderer": "Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)", "resolution": "480x270", "frames": 35534, "secondes": 107.3933615, "fps": 330.8770627, "fps_1s_min": 175, "fps_1s_moy": 340, "fps_1s_max": 539}
+{"gpu": "defaut", "renderer": "Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)", "resolution": "640x360", "frames": 35534, "secondes": 108.2379843, "fps": 328.295101, "fps_1s_min": 223, "fps_1s_moy": 335, "fps_1s_max": 518}
+{"gpu": "defaut", "renderer": "Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)", "resolution": "960x540", "frames": 35534, "secondes": 121.0909513, "fps": 293.4488467, "fps_1s_min": 179, "fps_1s_moy": 301, "fps_1s_max": 468}
+{"gpu": "defaut", "renderer": "Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)", "resolution": "1280x720", "frames": 35534, "secondes": 128.6525719, "fps": 276.2012408, "fps_1s_min": 174, "fps_1s_moy": 282, "fps_1s_max": 426}
+{"gpu": "defaut", "renderer": "Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)", "resolution": "1920x1080", "frames": 35534, "secondes": 177.9136385, "fps": 199.726116, "fps_1s_min": 96, "fps_1s_moy": 205, "fps_1s_max": 301}
+{"gpu": "nvidia", "renderer": "NVIDIA GeForce GTX 1650/PCIe/SSE2", "resolution": "480x270", "frames": 35534, "secondes": 86.2900582, "fps": 411.7971493, "fps_1s_min": 220, "fps_1s_moy": 431, "fps_1s_max": 797}
+{"gpu": "nvidia", "renderer": "NVIDIA GeForce GTX 1650/PCIe/SSE2", "resolution": "640x360", "frames": 35534, "secondes": 86.3527791, "fps": 411.4980474, "fps_1s_min": 236, "fps_1s_moy": 428, "fps_1s_max": 808}

@@ -2,13 +2,14 @@
 # FPS natifs de Xonotic (démo officielle the-big-keybench, timedemo, vsync et plafond désactivés)
 # à plusieurs résolutions, sur le GPU par défaut et sur le GPU NVIDIA (PRIME offload).
 #   scripts/native_fps_xonotic.sh [dossier Xonotic] [sortie.jsonl]
+#   GPUS="nvidia" SIZES="960x540 1920x1080" scripts/native_fps_xonotic.sh   (sous-ensemble)
 set -uo pipefail
 dir="${1:-$HOME/Games/Xonotic}"; out="${2:-artifacts/performance/native_xonotic.jsonl}"
 user="$(mktemp -d)"   # configuration par défaut, identique pour chaque passe
 mkdir -p "$(dirname "$out")"; : > "$out"
-for gpu in defaut nvidia; do
+for gpu in ${GPUS:-defaut nvidia}; do
   env=(); [[ $gpu == nvidia ]] && env=(--setenv=__NV_PRIME_RENDER_OFFLOAD=1 --setenv=__GLX_VENDOR_LIBRARY_NAME=nvidia)
-  for size in 480x270 640x360 960x540 1280x720 1920x1080; do
+  for size in ${SIZES:-480x270 640x360 960x540 1280x720 1920x1080}; do
     w=${size%x*}; h=${size#*x}
     log=$(systemd-run --user --wait --pipe --collect "${env[@]}" --working-directory="$dir" \
           "$dir/xonotic-linux64-sdl" -userdir "$user" -benchmark demos/the-big-keybench \
