@@ -43,10 +43,10 @@ modèle et appareil, utilisation GPU et VRAM (NVIDIA).
 
 ## Modèles
 
-Page *Modèles* : liste, taille, licence, téléchargement (empreinte vérifiée) et
-suppression. Seuls les modèles choisis sont téléchargés. ESPCN x2 est fourni.
-Sup-EirbNet (Tiny, Fast, Quality ; x2, x3, x4) apparaît dès que ses fichiers
-ONNX sont publiés.
+Page *Modèles* : liste, taille et licence des modèles fournis avec l'application :
+U-Net (x2, x3, x4), U-Net v2 (x4), SPAN (x2, x3, x4) et EDSR (x2, x3, x4), entraînés
+par l'équipe, plus l'interpolation bicubique comme référence. Sous Linux, le bouton
+*Installer le pack GPU NVIDIA* télécharge les bibliothèques CUDA (≈ 1,1 Go).
 
 ## Captures, enregistrement, historique
 
