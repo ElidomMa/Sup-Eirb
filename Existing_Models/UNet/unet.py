@@ -194,6 +194,7 @@ def main():
     ap.add_argument("--depth", type=int, default=3)
     ap.add_argument("--iters", type=int, default=100_000)
     ap.add_argument("--lr", type=float, default=2e-4)
+    ap.add_argument("--init", default=None, help="checkpoint initial pour le fine-tuning")
     ap.add_argument("--val_every", type=int, default=2000)
     ap.add_argument("--n_val", type=int, default=10, help="nb d'images de validation")
     ap.add_argument("--workers", type=int, default=4)
@@ -203,6 +204,12 @@ def main():
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = UNetSR(args.scale, args.base, args.depth).to(device)
+    if args.init:
+        state = torch.load(args.init, map_location=device, weights_only=True)
+        if isinstance(state, dict) and "params" in state:
+            state = state["params"]
+        model.load_state_dict(state, strict=True)
+        print(f"Poids initiaux : {args.init}")
     n_params = sum(p.numel() for p in model.parameters())
     print(f"Paramètres : {n_params / 1e6:.2f} M | device : {device}")
 

@@ -56,7 +56,7 @@ def supported_scales(name: str) -> tuple[int, ...]:
         "EDSR": (2, 3, 4),
         "SPAN": (2, 3, 4),
         "U-Net": (2, 3, 4),
-        "U-Net-Firewatch": (2,),
+        "U-Net-Firewatch": (2, 3, 4),
     }
     return tuple(scale for scale in weights.get(name, ())
                  if _weight_path(name, scale).is_file()
@@ -80,8 +80,18 @@ def create_processor(name: str, scale: int, *, device: str = "auto",
 
 
 def _weight_path(name: str, scale: int) -> Path:
-    if name == "U-Net-Firewatch" and scale == 2:
-        return CORRECTIONS_ROOT / "UNet" / "checkpoints" / "firewatch_x2" / "unet_x2_best.pt"
+    if name == "U-Net-Firewatch":
+        checkpoint_dir = CORRECTIONS_ROOT / "UNet" / "checkpoints"
+        finetuned = checkpoint_dir / "firewatch_finetune" / f"x{scale}" \
+            / f"unet_x{scale}_best.pt"
+        if finetuned.is_file():
+            return finetuned
+        checkpoint = checkpoint_dir / "firewatch_scene6_test" / f"x{scale}" \
+            / f"unet_x{scale}_best.pt"
+        if checkpoint.is_file():
+            return checkpoint
+        return (CORRECTIONS_ROOT / "UNet" / "checkpoints" / "firewatch_x2"
+                / "unet_x2_best.pt") if scale == 2 else checkpoint
     paths = {
         "EDSR": CORRECTIONS_ROOT / "EDSR" / "models" / f"edsrx{scale}.pth",
         "SPAN": CORRECTIONS_ROOT / "SPAN" / "models" / f"spanx{scale}_ch52.pth",
