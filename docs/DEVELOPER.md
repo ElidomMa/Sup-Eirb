@@ -6,8 +6,9 @@
 desktop/            application (PySide6), sans dépendance à PyTorch
   main_window.py    fenêtre, accueil (jeu, modèle, affichage, captures), historique
   pages.py          bibliothèque, modèles, paramètres/profils, benchmarks, matériel
-  engines.py        moteurs : bicubique, ESPCN, ONNX (U-Net/SPAN/EDSR), Sup-EirbNet récurrent,
-                    DeepEIRB (WebSocket) ; repli PyTorch seulement si installé
+  engines.py        moteurs : bicubique, ONNX (U-Net, U-Net v2, SPAN, EDSR), DeepEIRB (WebSocket) ;
+                    METHODS = catalogue de la version ; ESPCN et Sup-EirbNet (HORS_CATALOGUE)
+                    restent dans le code, les ONNX et les tests, sans être proposés ni embarqués
   hardware.py       fournisseurs ONNX Runtime validés par une vraie inférence, moniteur GPU
   model_registry.py manifeste models/manifest.json, téléchargement vérifié (SHA-256)
   gpu_pack.py       pack CUDA 13 / cuDNN 9 facultatif (Linux) chargé en RTLD_GLOBAL
@@ -19,7 +20,9 @@ desktop/            application (PySide6), sans dépendance à PyTorch
   library.py        jeux et applications installés
   paths.py          dossiers de données (dépôt : artifacts/ ; installé : dossier utilisateur)
 supeirbnet/         architecture, données, pertes, entraînement, évaluation, export ONNX
-scripts/            export ONNX, profilage, benchmarks, DeepEIRB (files, suivi, évaluation)
+scripts/            export ONNX ; mesures : bench_inference.py (temps d'inférence), check_models.py
+                    (tous modèles/facteurs/backends), quality_xonotic.py (qualité face au natif),
+                    soak_test.py (jeu réel), run_benchmarks.sh (campagne complète) ; DeepEIRB
 packaging/          PyInstaller, AppImage, Inno Setup, DMG
 .github/workflows/  tests et distributions pour les trois systèmes
 ```
@@ -53,6 +56,7 @@ s'exécutent dans la CI GitHub et sur DeepEIRB.
 ```bash
 .venv/bin/python scripts/export_onnx_models.py --team                     # U-Net, SPAN, EDSR
 .venv/bin/python scripts/export_onnx_models.py --checkpoint runs/tiny_x2/best.pt
+.venv/bin/python scripts/export_onnx_models.py --unet "U-Net v2:4:checkpoints_v2_l1/unet_x4_best.pt"
 .venv/bin/python scripts/export_onnx_models.py --release-url https://github.com/<dépôt>/releases/download/models-v1
 ```
 
