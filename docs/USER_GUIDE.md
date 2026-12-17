@@ -34,7 +34,7 @@ vérifié par une vraie inférence au démarrage).
 4. **⛶ Plein écran jouable** : seul le rendu super-résolu est affiché ; le jeu
    reçoit clavier, souris et manette.
 
-Raccourcis du mode jeu (modifiables dans *Paramètres*) : `Ctrl+F12` quitter,
+Raccourcis du mode jeu (modifiables dans *Paramètres*) : `Ctrl+Maj+F12` quitter,
 `Ctrl+F5` modèle suivant, `Ctrl+F6` super-résolution on/off, `Ctrl+F9` capture.
 
 L'accueil affiche en direct : FPS de capture, FPS d'inférence, FPS affichés,

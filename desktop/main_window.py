@@ -532,7 +532,7 @@ class MainWindow(QMainWindow):
         box_layout = QVBoxLayout(box)
         self.mode_buttons = _segmented(MODE_LABELS, box_layout, self.set_view_mode, "side",
                                        columns=2)
-        self.play_button = QPushButton("⛶ Plein écran jouable")
+        self.play_button = QPushButton(self._play_label())
         self.play_button.setObjectName("primary")
         self.play_button.setToolTip(f"Rendu super-résolu en plein écran, commandes envoyées au "
                                     f"jeu. {HOTKEY_LABEL} pour quitter.")
@@ -598,7 +598,11 @@ class MainWindow(QMainWindow):
         self.nav.currentRowChanged.connect(self._page_changed)
         self.nav.setCurrentRow(0)
         QShortcut(QKeySequence(Qt.Key.Key_F9), self, self.manual_capture)
-        QShortcut(QKeySequence(Qt.Key.Key_F11), self, self.toggle_window_fullscreen)
+        fullscreen = QShortcut(QKeySequence(Qt.Key.Key_F11), self, self.toggle_window_fullscreen)
+        fullscreen.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        # Échap quitte le plein écran (fenêtre principale seulement : les boîtes de
+        # dialogue gardent Échap pour Annuler).
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.exit_fullscreen)
         self.resize(1400, 860)
 
     def show_page(self, key: str):
@@ -783,8 +787,10 @@ class MainWindow(QMainWindow):
         self.game_window = None
         if self.play.active:
             self.play.stop(reason)
-        if self.process is not None and self.process.running() and self.game is not None:
-            # La fenêtre a pu être recréée (changement de résolution dans le jeu).
+        if self.process is not None and self.game is not None and (
+                self.process.running() or games_mod.launches_via_steam(self.game)):
+            # La fenêtre a pu être recréée (changement de résolution dans le jeu) ; un jeu
+            # Steam continue après la fin de son lanceur.
             self.set_status(f"{reason} Nouvelle recherche de la fenêtre…")
             self.finder_state = {"ignored": set(), "deadline": time.monotonic() + 30,
                                  "last": None, "since": time.monotonic()}
@@ -1005,9 +1011,15 @@ class MainWindow(QMainWindow):
             self.set_status("Capture ignorée : écriture disque saturée.")
 
     # ---------------------------------------------------------- plein écran
+    def _play_label(self) -> str:
+        return "⛶ Plein écran jouable" if self.backend.supports_play else "⛶ Vue améliorée plein écran"
+
     def toggle_play(self):
         if self.play.active:
             self.play.stop("Mode jeu quitté.")
+            return
+        if not self.backend.supports_play and self.isFullScreen():
+            self.exit_fullscreen()
             return
         if self.capture is None or self.game_window is None:
             self.set_status("Lancez d'abord un jeu : sa fenêtre doit être détectée.")
@@ -1023,7 +1035,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.warning(self, "Mode jeu indisponible", str(exc))
             return
-        self.play_button.setText(f"Quitter le mode jeu ({hotkey_label(self.hotkeys['quit'])})")
+        self.play_button.setText(f"Quitter le mode jeu ({hotkey_label(self.hotkeys['quit'], 'quit')})")
         self.showMinimized()  # une seule image visible : le rendu super-résolu
         if self.last_result is not None:
             self.play.set_frame(self.last_result.output, self._hud(self.last_result))
@@ -1062,7 +1074,7 @@ class MainWindow(QMainWindow):
             self.set_status("Super-résolution réactivée.")
 
     def _play_stopped(self, reason):
-        self.play_button.setText("⛶ Plein écran jouable")
+        self.play_button.setText(self._play_label())
         if reason:
             self.set_status(reason)
         self.showNormal()
@@ -1089,13 +1101,30 @@ class MainWindow(QMainWindow):
             "quitter.")
         self.set_view_mode("enhanced")
         self.mode_buttons["enhanced"].setChecked(True)
+        self.play_button.setText("Quitter le plein écran")
         self.showFullScreen()
 
     def toggle_window_fullscreen(self):
-        self.showNormal() if self.isFullScreen() else self.showFullScreen()
+        if self.isFullScreen():
+            self.exit_fullscreen()
+        else:
+            self.showFullScreen()
+            if not self.backend.supports_play:
+                self.play_button.setText("Quitter le plein écran")
+
+    def exit_fullscreen(self):
+        if not self.isFullScreen():
+            return
+        self.showNormal()
+        if not self.backend.supports_play:
+            self.play_button.setText(self._play_label())
 
     # ---------------------------------------------------------- fermeture
     def closeEvent(self, event):
+        if self.isFullScreen() and not self.backend.supports_play:
+            event.ignore()  # première fermeture : sortie du plein écran
+            self.exit_fullscreen()
+            return
         if self.process is not None and self.process.running():
             answer = QMessageBox.question(
                 self, "Fermer Sup-Eirb", "Arrêter aussi le jeu ?",

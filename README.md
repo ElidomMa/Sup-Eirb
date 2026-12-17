@@ -33,7 +33,7 @@ cd ~/Sup-Eirb && ./launch.sh
    au modèle. Défaut : ESPCN x2, 640 × 360 ; les choix sont mémorisés et ne
    sont jamais modifiés automatiquement.
 3. **⛶ Plein écran jouable** : on voit uniquement le rendu super-résolu et on
-   joue au clavier et à la souris. `Ctrl+F12` quitte, `Ctrl+F5` change de
+   joue au clavier et à la souris. `Ctrl+Maj+F12` quitte, `Ctrl+F5` change de
    modèle, `Ctrl+F9` capture.
 4. **📷 Capture** / **● Enregistrer** (fréquence réglable), onglet **Historique**.
 

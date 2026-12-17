@@ -11,7 +11,7 @@ Principe (X11) :
   clics, molette et mouvements relatifs arrivent nativement au jeu ;
 * le curseur système est masqué et un curseur virtuel est dessiné à la
   position correspondante sur l'image agrandie ;
-* Ctrl+F12 (raccourci global X11) quitte le mode jeu.
+* Ctrl+Maj+F12 (raccourci global X11) quitte le mode jeu.
 
 La capture du jeu passe par XComposite : la surcouche n'est jamais capturée.
 """
@@ -25,7 +25,7 @@ import numpy as np
 from PySide6.QtCore import QObject, QPointF, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
 
-from desktop.x11 import X11Connection, X11Error, xlib
+from desktop.x11 import ControlMask, ShiftMask, X11Connection, X11Error, xlib
 
 # Raccourcis globaux du mode jeu (Ctrl + touche de fonction), configurables dans
 # les paramètres : action -> touche.  Ctrl+F1..F12 évite les conflits avec les jeux.
@@ -33,19 +33,20 @@ DEFAULT_HOTKEYS = {"quit": "F12", "capture": "F9", "next_model": "F5", "toggle_s
 ACTION_LABELS = {"quit": "quitter", "capture": "capture", "next_model": "modèle suivant",
                  "toggle_sr": "SR on/off"}
 HOTKEY = DEFAULT_HOTKEYS["quit"]
-HOTKEY_LABEL = "Ctrl+F12"
+HOTKEY_LABEL = "Ctrl+Maj+F12"
 CAPTURE_KEY = DEFAULT_HOTKEYS["capture"]
 CAPTURE_LABEL = "Ctrl+F9"
 MODEL_KEY = DEFAULT_HOTKEYS["next_model"]
 MODEL_LABEL = "Ctrl+F5"
 
 
-def hotkey_label(key: str) -> str:
-    return f"Ctrl+{key}"
+def hotkey_label(key: str, action: str | None = None) -> str:
+    # Quitter : Ctrl+Maj+touche ; les autres actions : Ctrl+touche.
+    return f"{'Ctrl+Maj' if action == 'quit' else 'Ctrl'}+{key}"
 
 
 def banner_text(hotkeys: dict) -> str:
-    return " · ".join(f"{hotkey_label(hotkeys[a])} : {ACTION_LABELS[a]}" for a in ACTION_LABELS
+    return " · ".join(f"{hotkey_label(hotkeys[a], a)} : {ACTION_LABELS[a]}" for a in ACTION_LABELS
                       if a in hotkeys)
 
 
@@ -159,7 +160,7 @@ class BasePlayController(QObject):
         elif name == "next_model":
             self.next_model_requested.emit()
         elif name == "quit":
-            self.stop(f"Mode jeu quitté ({hotkey_label(self.hotkeys['quit'])}).")
+            self.stop(f"Mode jeu quitté ({hotkey_label(self.hotkeys['quit'], 'quit')}).")
 
     def _show_overlay(self, screen):
         self.overlay = PlayOverlay()
@@ -232,7 +233,8 @@ class PlayController(BasePlayController):
             self.cursor_hidden = True
             for name, key in self.hotkeys.items():
                 try:
-                    self.grabs[name] = self.connection.grab_hotkey(key)
+                    modifiers = ControlMask | ShiftMask if name == "quit" else ControlMask
+                    self.grabs[name] = self.connection.grab_hotkey(key, modifiers)
                 except X11Error:
                     if name == "quit":
                         raise  # sans raccourci de sortie, le mode jeu n'est pas activé

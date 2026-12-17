@@ -206,7 +206,7 @@ AllPlanes = 0xFFFFFFFF
 CompositeRedirectAutomatic = 0
 KeyPress = 2
 ClientMessage = 33
-ControlMask, LockMask, Mod2Mask = 1 << 2, 1 << 1, 1 << 4
+ShiftMask, ControlMask, LockMask, Mod2Mask = 1 << 0, 1 << 2, 1 << 1, 1 << 4
 SubstructureRedirectMask, SubstructureNotifyMask = 1 << 20, 1 << 19
 PropertyChangeMask, PropModeAppend = 1 << 22, 2
 IPC_PRIVATE, IPC_CREAT, IPC_RMID = 0, 0o1000, 0
@@ -421,7 +421,8 @@ class X11Connection:
             xlib.XGrabKey(self.display, keycode, modifiers | extra, self.root, 0, 1, 1)
         if self.sync_error():
             self.ungrab_hotkey((keycode, modifiers))
-            raise X11Error(f"Raccourci Ctrl+{keysym_name} déjà utilisé par une autre application.")
+            raise X11Error(f"Raccourci {'Ctrl+Maj' if modifiers & ShiftMask else 'Ctrl'}+{keysym_name} "
+                           "déjà utilisé par une autre application.")
         return keycode, modifiers
 
     def ungrab_hotkey(self, grab: tuple[int, int]) -> None:

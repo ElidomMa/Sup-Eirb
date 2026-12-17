@@ -210,17 +210,31 @@ class GameProcess:
             pass
 
 
+def launches_via_steam(game: Game) -> bool:
+    """Le jeu est lancé par Steam (steam://) : la commande se termine aussitôt."""
+    return any(argument.startswith("steam://rungameid/") for argument in game.command)
+
+
+# Fenêtres de lanceurs (« Launching… » de Steam, client Epic…) : jamais le jeu.
 LAUNCHER_CLASS = re.compile(r"(?i)\b(steam|steamwebhelper|epicgameslauncher|launcher)\b")
 
 
 def match_window(windows, game: Game, pids: set[int], ignored: set[int], own_pid: int):
     """Choisit la fenêtre du jeu parmi les fenêtres clientes X11.
 
-    Priorité : PID du jeu ou de ses descendants, puis WM_CLASS attendu, puis une
-    fenêtre unique apparue après le lancement.  Les fenêtres de Sup-Eirb sont
-    toujours exclues pour éviter toute capture récursive.
+    Priorité : titre égal au nom du jeu (jeux Steam, dont le lanceur se termine
+    aussitôt), PID du jeu ou de ses descendants, WM_CLASS attendu, titre contenant le
+    nom du jeu (fenêtre apparue après le lancement), puis une fenêtre unique apparue
+    après le lancement.  Les fenêtres de Sup-Eirb et des lanceurs sont exclues.
     """
-    candidates = [w for w in windows if w.pid != own_pid and w.width > 32 and w.height > 32]
+    candidates = [w for w in windows if w.pid != own_pid and w.width > 32 and w.height > 32
+                  and not LAUNCHER_CLASS.search(w.wm_class)]
+    name = game.name.casefold()
+    if launches_via_steam(game):
+        candidates = [w for w in candidates if "steam" not in w.title.casefold()]
+        exact = [w for w in candidates if w.title.strip().casefold() == name]
+        if exact:  # jeu déjà ouvert ou fenêtre recréée
+            return max(exact, key=lambda w: w.width * w.height)
     by_pid = [w for w in candidates if w.pid in pids]
     if by_pid:
         return max(by_pid, key=lambda w: w.width * w.height)
@@ -229,6 +243,12 @@ def match_window(windows, game: Game, pids: set[int], ignored: set[int], own_pid
         by_class = [w for w in candidates if pattern.search(w.wm_class)]
         if by_class:
             return max(by_class, key=lambda w: w.width * w.height)
-    # Les fenêtres d'un lanceur (« Launching… » de Steam, etc.) ne sont jamais le jeu.
-    fresh = [w for w in candidates if w.xid not in ignored and not LAUNCHER_CLASS.search(w.wm_class)]
+    fresh = [w for w in candidates if w.xid not in ignored]
+    # Un onglet de navigateur déjà ouvert peut citer le jeu : titre seulement si la
+    # fenêtre est apparue après le lancement.
+    by_title = [w for w in fresh if name and name in w.title.casefold()]
+    if by_title:
+        return max(by_title, key=lambda w: w.width * w.height)
+    if launches_via_steam(game):
+        return None  # le client Steam peut ouvrir d'autres fenêtres que le jeu
     return fresh[0] if len(fresh) == 1 else None

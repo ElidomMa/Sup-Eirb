@@ -283,7 +283,7 @@ class SettingsPage(QWidget):
         apply.clicked.connect(self.apply_profile)
         form.addRow(apply)
         layout.addWidget(box)
-        box = QGroupBox("Raccourcis du mode jeu (Ctrl + touche)")
+        box = QGroupBox("Raccourcis du mode jeu")
         form = QFormLayout(box)
         self.keys = {}
         for name, label in ACTION_LABELS.items():
@@ -291,7 +291,7 @@ class SettingsPage(QWidget):
             combo.addItems([f"F{i}" for i in range(1, 13)])
             combo.setCurrentText(window.hotkeys.get(name, DEFAULT_HOTKEYS[name]))
             self.keys[name] = combo
-            form.addRow(label.capitalize(), combo)
+            form.addRow(f"{label.capitalize()} ({'Ctrl+Maj' if name == 'quit' else 'Ctrl'})", combo)
         save = QPushButton("Enregistrer les raccourcis")
         save.clicked.connect(self.save_hotkeys)
         form.addRow(save)
