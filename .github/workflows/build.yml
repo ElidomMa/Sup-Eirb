@@ -44,6 +44,29 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: Sup-Eirb-linux, path: dist/Sup-Eirb.AppImage}
 
+  # Installation dans des distributions propres (sans Python, sans les bibliothèques du
+  # poste de construction) : install.sh détecte et installe les paquets manquants, puis
+  # auto-test (interface hors écran + inférence CPU de chaque modèle) et diagnostic.
+  linux-clean:
+    needs: linux
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "fedora:41"]
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: Sup-Eirb-linux, path: dist}
+      - name: install.sh (installation propre)
+        run: bash install.sh --file dist/Sup-Eirb.AppImage --yes
+      - name: Auto-test de l'application installée
+        env: {QT_QPA_PLATFORM: offscreen}
+        run: ~/.local/share/sup-eirb-studio/AppRun --self-test
+      - name: Réexécution (idempotence)
+        run: bash install.sh --file dist/Sup-Eirb.AppImage --yes
+
   windows:
     needs: tests
     runs-on: windows-latest
@@ -55,6 +78,13 @@ jobs:
         run: |
           pip install -r requirements-app.txt "pyinstaller>=6.11"
           pyinstaller --noconfirm --clean --distpath build/windows/pyinstaller --workpath build/windows/work packaging/sup-eirb.spec
+      - name: Runtime Visual C++ embarqué (déploiement local autorisé par Microsoft)
+        shell: pwsh
+        run: |
+          $dir = "build/windows/pyinstaller/Sup-Eirb/_internal"
+          foreach ($d in "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll", "concrt140.dll") {
+            if (-not (Test-Path "$dir/$d")) { Copy-Item "C:\Windows\System32\$d" $dir; Write-Host "ajouté : $d" }
+          }
       - name: Auto-test
         env: {QT_QPA_PLATFORM: offscreen}
         shell: bash
@@ -63,7 +93,18 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ github.ref_name }}" packaging\windows\sup-eirb.iss
+          $version = python -c "from desktop import __version__; print(__version__)"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging\windows\sup-eirb.iss
+      - name: install.ps1 (installation réelle, utilisateur courant)
+        shell: pwsh
+        run: ./install.ps1 -File dist/Sup-Eirb-Setup.exe -Yes
+      - name: Auto-test de l'application installée
+        env: {QT_QPA_PLATFORM: offscreen}
+        shell: bash
+        run: |
+          exe="$LOCALAPPDATA/Programs/Sup-Eirb/Sup-Eirb.exe"
+          test -f "$exe" && test -f "$USERPROFILE/Desktop/Sup-Eirb Studio.lnk" -o -f "$PUBLIC/Desktop/Sup-Eirb Studio.lnk"
+          "$exe" --self-test
       - uses: actions/upload-artifact@v4
         with: {name: Sup-Eirb-windows, path: dist/Sup-Eirb-Setup.exe}
 
@@ -84,6 +125,11 @@ jobs:
       - name: Auto-test
         env: {QT_QPA_PLATFORM: offscreen}
         run: build/macos/pyinstaller/Sup-Eirb.app/Contents/MacOS/Sup-Eirb --self-test
+      - name: install-macos.sh (installation réelle) puis auto-test
+        env: {QT_QPA_PLATFORM: offscreen}
+        run: |
+          bash install-macos.sh --file dist/Sup-Eirb-macOS-${{ matrix.label }}.dmg --yes
+          /Applications/Sup-Eirb.app/Contents/MacOS/Sup-Eirb --self-test
       - uses: actions/upload-artifact@v4
         with:
           name: Sup-Eirb-macos-${{ matrix.label }}
@@ -91,13 +137,15 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows, macos]
+    needs: [linux, linux-clean, windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with: {path: dist, merge-multiple: true}
+      - name: Empreintes SHA-256 (vérifiées par les scripts d'installation)
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*

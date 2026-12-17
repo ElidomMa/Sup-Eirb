@@ -10,7 +10,9 @@ SetupIconFile=..\sup-eirb.ico
 AppVersion={#AppVersion}
 AppPublisher=Équipe Sup-Eirb (ENSEIRB-MATMECA)
 DefaultDirName={autopf}\Sup-Eirb
-DefaultGroupName=Sup-Eirb
+DefaultGroupName=Sup-Eirb Studio
+; Windows 10 1809 ou plus récent (Windows Graphics Capture, DirectML)
+MinVersion=10.0.17763
 OutputDir=..\..\dist
 OutputBaseFilename=Sup-Eirb-Setup
 Compression=lzma2/max
@@ -30,10 +32,11 @@ Source: "..\..\build\windows\pyinstaller\Sup-Eirb\*"; DestDir: "{app}"; Flags: r
 
 [Icons]
 Name: "{group}\Sup-Eirb Studio"; Filename: "{app}\Sup-Eirb.exe"
+Name: "{group}\Diagnostic de compatibilité"; Filename: "{app}\Sup-Eirb.exe"; Parameters: "--diagnose"
 Name: "{autodesktop}\Sup-Eirb Studio"; Filename: "{app}\Sup-Eirb.exe"; Tasks: desktopicon
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
 [Run]
-Filename: "{app}\Sup-Eirb.exe"; Description: "{cm:LaunchProgram,Sup-Eirb}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Sup-Eirb.exe"; Description: "{cm:LaunchProgram,Sup-Eirb Studio}"; Flags: nowait postinstall skipifsilent

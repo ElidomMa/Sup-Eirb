@@ -12,5 +12,5 @@ python3 -m venv "$build/venv"
 staging="$build/dmg"; rm -rf "$staging"; mkdir -p "$staging"
 cp -R "$build/pyinstaller/Sup-Eirb.app" "$staging/"
 ln -s /Applications "$staging/Applications"
-hdiutil create -volname "Sup-Eirb" -srcfolder "$staging" -ov -format UDZO dist/Sup-Eirb.dmg
+hdiutil create -volname "Sup-Eirb Studio" -srcfolder "$staging" -ov -format UDZO dist/Sup-Eirb.dmg
 ls -lh dist/Sup-Eirb.dmg

@@ -1,24 +1,18 @@
 #!/usr/bin/env bash
 # Construit dist/Sup-Eirb.AppImage (Linux x86-64) dans un environnement propre, sans PyTorch.
-#   packaging/linux/build_appimage.sh [--with-cuda]
-# --with-cuda : inclut les bibliothèques CUDA 12 / cuDNN 9 (≈ +1,5 Go) pour l'inférence GPU
-# NVIDIA sans installation système ; sinon le GPU n'est utilisé que si elles sont présentes.
+#   packaging/linux/build_appimage.sh
+# Les bibliothèques CUDA ne sont pas incluses : l'application propose le « pack GPU NVIDIA »
+# (desktop/gpu_pack.py) ; sans lui, l'inférence se fait sur le CPU.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root="$PWD"; build="$root/build/linux"; dist="$root/dist"
-with_cuda="${1:-}"
-need_gb=3; [[ "$with_cuda" == "--with-cuda" ]] && need_gb=7
+need_gb=3
 avail=$(df --output=avail -BG "$root" | tail -1 | tr -dc 0-9)
 [[ "$avail" -lt "$need_gb" ]] && { echo "Espace disque insuffisant ($avail Go < $need_gb Go)."; exit 1; }
 mkdir -p "$build" "$dist"
 python3 -m venv "$build/venv"
 "$build/venv/bin/pip" install --no-cache-dir -q --upgrade pip
 "$build/venv/bin/pip" install --no-cache-dir -q -r requirements-app.txt "pyinstaller>=6.11"
-if [[ "$with_cuda" == "--with-cuda" ]]; then
-  "$build/venv/bin/pip" install --no-cache-dir -q "nvidia-cudnn-cu12==9.*" "nvidia-cublas-cu12==12.*" \
-      "nvidia-cufft-cu12==11.*" "nvidia-curand-cu12==10.*" "nvidia-cuda-runtime-cu12==12.*" \
-      "nvidia-cuda-nvrtc-cu12==12.*"
-fi
 "$build/venv/bin/pyinstaller" --noconfirm --clean --distpath "$build/pyinstaller" \
     --workpath "$build/work" packaging/sup-eirb.spec
 appdir="$build/AppDir"; rm -rf "$appdir"; mkdir -p "$appdir/usr/bin" "$appdir/usr/lib"

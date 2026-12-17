@@ -1148,6 +1148,9 @@ def setup_logging() -> Path:
 def run(argv=None) -> int:
     import sys
     argv = sys.argv if argv is None else argv
+    if "--diagnose" in argv:  # compatibilité de la machine, sans interface
+        from desktop.diagnose import main as diagnose
+        return diagnose()
     log_path = setup_logging()
     print(f"Journal : {log_path}")
     # URL DeepEIRB : variable existante, sans activer l'ancien mode « distant seulement ».
