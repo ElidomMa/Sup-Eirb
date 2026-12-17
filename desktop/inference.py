@@ -7,14 +7,13 @@ import logging
 import queue
 import threading
 import time
-import traceback
 
 import numpy as np
 
 from desktop.capture import Frame, LatestSlot
 import cv2
 
-from desktop.engines import EngineCache, EngineSpec, is_out_of_memory, release_cuda_cache
+from desktop.engines import EngineCache, EngineSpec, is_out_of_memory
 
 
 log = logging.getLogger("sup-eirb.inference")
@@ -85,7 +84,6 @@ class InferenceWorker(threading.Thread):
         self._spec: EngineSpec | None = None
         self._spec_lock = threading.Lock()
         self._failed: tuple[EngineSpec, float] | None = None
-        self._released = None
         self._connecting: dict = {}
         self._done: list[float] = []
         self.processed = 0
@@ -228,7 +226,6 @@ class InferenceWorker(threading.Thread):
             try:
                 output, timings = engine.process(frame.image)
             except Exception as again:
-                release_cuda_cache()
                 if is_out_of_memory(again):
                     height, width = frame.image.shape[:2]
                     raise RuntimeError(f"mémoire GPU insuffisante pour {width}×{height} : "
@@ -326,9 +323,6 @@ class InferenceWorker(threading.Thread):
                 if failed and failed[0] == spec and time.perf_counter() - failed[1] < 3.0:
                     self._fallback(frame, spec, self.fallback_reason)  # nouvel essai après 3 s
                     continue
-                if self._released != spec:
-                    release_cuda_cache()  # activations de l'ancien modèle/taille rendues au GPU
-                    self._released = spec
                 try:
                     engine = self._engine(spec)
                     if getattr(engine, "stream", False):

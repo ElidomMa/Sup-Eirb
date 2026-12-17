@@ -2,11 +2,9 @@
 
 Tous les modèles s'exécutent avec ONNX Runtime (fichiers décrits par
 ``models/manifest.json``, voir ``desktop/model_registry.py``) sur le meilleur
-fournisseur validé : CUDA, DirectML, Core ML, OpenVINO ou CPU
-(``desktop/hardware.py``).  PyTorch n'est plus nécessaire ; s'il est installé
-(poste de développement), les poids PyTorch de l'équipe restent utilisables en
-repli quand l'ONNX correspondant n'est pas installé.  Chaque moteur est chargé
-une seule fois ; aucun facteur n'est simulé par un redimensionnement ultérieur.
+fournisseur validé : CUDA, DirectML, Core ML ou CPU (``desktop/hardware.py``).
+PyTorch n'est jamais utilisé.  Chaque moteur est chargé une seule fois ; aucun
+facteur n'est simulé par un redimensionnement ultérieur.
 """
 
 from __future__ import annotations
@@ -16,17 +14,18 @@ import os
 from pathlib import Path
 import time
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 import json
 
-import sys
 
 import cv2
 import numpy as np
 
-import super_resolution
-from super_resolution import ModelError
 from desktop import hardware, model_registry
+
+
+class ModelError(RuntimeError):
+    """Erreur explicite de chargement ou d'inférence (message affiché à l'utilisateur)."""
 
 ROOT = Path(__file__).resolve().parents[1]
 ESPCN_ONNX = ROOT / "models" / "espcn" / "ESPCN_x2.onnx"
@@ -37,7 +36,6 @@ REMOTE_MAX_INPUT = (640, 360)
 
 SUPEIRBNET = ("Sup-EirbNet Tiny", "Sup-EirbNet Fast", "Sup-EirbNet Quality")
 METHODS = ("Original", "Bicubique", "ESPCN", "U-Net", "SPAN", "EDSR") + SUPEIRBNET
-TRAINED = ("U-Net", "SPAN", "EDSR")
 # « cuda » désigne le GPU local quel que soit le fournisseur ONNX Runtime retenu
 # (CUDA, DirectML, Core ML, OpenVINO) : la clé est conservée pour les réglages existants.
 BACKENDS = ("cuda", "cpu", "remote")
@@ -70,33 +68,13 @@ def cuda_name() -> str:
     return hardware.gpu_name()
 
 
-def _torch_cuda() -> bool:
-    try:
-        import torch
-    except ImportError:
-        return False
-    return torch.cuda.is_available()
-
-
-def _torch_weights(method: str) -> tuple[int, ...]:
-    if method not in TRAINED or os.environ.get("SUP_EIRB_NO_TORCH"):
-        return ()
-    try:
-        import torch  # noqa: F401  (repli de développement uniquement)
-    except ImportError:
-        return ()
-    return tuple(scale for scale in (2, 3, 4)
-                 if super_resolution._weight_path(method, scale).is_file()
-                 and super_resolution._weight_path(method, scale).stat().st_size > 0)
-
-
 def local_scales(method: str) -> tuple[int, ...]:
     """Facteurs dont un modèle est réellement installé sur ce poste."""
     if method == "Original":
         return (1,)
     if method == "Bicubique":
         return (2, 3, 4)
-    return tuple(sorted(set(model_registry.installed_scales(method)) | set(_torch_weights(method))))
+    return model_registry.installed_scales(method)
 
 
 def scales_for(method: str, backend: str, remote_info: dict | None = None) -> tuple[int, ...]:
@@ -159,118 +137,10 @@ class BicubicEngine(Engine):
         return output, {"inference_ms": (time.perf_counter() - started) * 1000}
 
 
-# Part maximale de la VRAM laissée à Sup-Eirb : le jeu partage le même GPU
-# (4 Go sur GTX 1650) et plante s'il ne peut plus allouer ses textures.
-CUDA_MEMORY_FRACTION = float(os.environ.get("SUP_EIRB_CUDA_FRACTION", "0.55"))
-_cuda_limited = False
-
-
-def limit_cuda_memory():
-    global _cuda_limited
-    if not _cuda_limited and _torch_cuda():
-        import torch
-        torch.cuda.set_per_process_memory_fraction(CUDA_MEMORY_FRACTION, 0)
-        _cuda_limited = True
-
-
-def release_cuda_cache():
-    torch = sys.modules.get("torch")  # seulement si le repli PyTorch a été chargé
-    if torch is not None and torch.cuda.is_available():
-        torch.cuda.empty_cache()
-
-
 def is_out_of_memory(exc: BaseException) -> bool:
     text = str(exc).lower()
     return "out of memory" in text or "outofmemory" in type(exc).__name__.lower() \
         or "failed to allocate memory" in text
-
-
-PRECISION_FILE = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) \
-    / "sup-eirb" / "precision.json"
-
-
-def _bench(processor, image, runs=3):
-    import torch
-    processor.upscale(image)
-    torch.cuda.synchronize()
-    started = time.perf_counter()
-    for _ in range(runs):
-        output, _ = processor.upscale(image)
-    torch.cuda.synchronize()
-    return (time.perf_counter() - started) * 1000 / runs, output
-
-
-def choose_precision(spec) -> str:
-    """FP16 seulement s'il est mesuré plus rapide ET fidèle (PSNR ≥ 40 dB vs FP32).
-
-    La décision est mesurée une fois par GPU/modèle/facteur puis mémorisée.
-    """
-    requested = os.environ.get("SUP_EIRB_LOCAL_PRECISION", "auto")
-    if requested in ("fp16", "fp32"):
-        return requested
-    import torch
-    if torch.cuda.get_device_capability(0) < (8, 0):
-        # Turing GTX 16xx (GTX 1650) : FP16 mesuré 4x plus lent et faux (4,4 dB vs FP32).
-        return "fp32"
-    key = f"{cuda_name()}|{spec.method}|x{spec.scale}"
-    try:
-        cache = json.loads(PRECISION_FILE.read_text())
-    except (OSError, ValueError):
-        cache = {}
-    if key in cache:
-        return cache[key]["precision"]
-    from stream_protocol import validation_image
-    image = validation_image()
-    fp32 = super_resolution.create_processor(spec.method, spec.scale, device="cuda:0",
-                                             precision="fp32")
-    ms32, ref = _bench(fp32, image)
-    fp32.close()
-    fp16 = super_resolution.create_processor(spec.method, spec.scale, device="cuda:0",
-                                             precision="fp16")
-    ms16, out = _bench(fp16, image)
-    fp16.close()
-    mse = float(np.mean((ref.astype(np.float32) - out.astype(np.float32)) ** 2))
-    psnr = 99.0 if mse == 0 else 10 * np.log10(255 ** 2 / mse)
-    precision = "fp16" if ms16 < ms32 * 0.95 and psnr >= 40 else "fp32"
-    cache[key] = {"precision": precision, "fp32_ms": round(ms32, 2), "fp16_ms": round(ms16, 2),
-                  "psnr_fp16_db": round(psnr, 2), "input": [640, 360]}
-    PRECISION_FILE.parent.mkdir(parents=True, exist_ok=True)
-    PRECISION_FILE.write_text(json.dumps(cache, indent=2))
-    release_cuda_cache()
-    return precision
-
-
-class TorchEngine(Engine):
-    """Réutilise les adaptateurs existants (inference_mode, transferts uint8, CUDA events)."""
-
-    def __init__(self, spec):
-        self.spec = spec
-        device = "cuda:0" if spec.backend == "cuda" else "cpu"
-        precision = "fp32"
-        if spec.backend == "cuda":
-            limit_cuda_memory()
-            # cudnn.benchmark reste désactivé : mesuré sans gain ici, et il bloquerait
-            # l'affichage à chaque changement de taille du mode Auto.
-            precision = choose_precision(spec)
-        if spec.backend == "cpu":
-            import torch
-            torch.set_num_threads(max(1, (os.cpu_count() or 2) - 1))
-        self.processor = super_resolution.create_processor(spec.method, spec.scale, device=device,
-                                                           precision=precision)
-        self.precision = precision
-        self.device = (f"CUDA {cuda_name()} ({precision.upper()})" if spec.backend == "cuda"
-                       else "CPU")
-
-    def process(self, image):
-        started = time.perf_counter()
-        tensor = self.processor.prepare_input(image)
-        output, _ = self.processor.infer_prepared(tensor, image.shape)
-        timings = dict(self.processor.last_timings)
-        timings["inference_ms"] = (time.perf_counter() - started) * 1000
-        return output, timings
-
-    def close(self):
-        self.processor.close()
 
 
 class EspcnEngine(Engine):
@@ -620,10 +490,6 @@ def create_engine(spec: EngineSpec, remote_url: str = DEFAULT_REMOTE_URL,
     entry = model_registry.find(spec.method, spec.scale)
     if entry is not None and entry.installed:
         return SupEirbEngine(spec, entry) if entry.kind == "recurrent" else OnnxEngine(spec, entry)
-    if spec.method in TRAINED and spec.scale in _torch_weights(spec.method):
-        if spec.backend == "cuda" and not _torch_cuda():
-            raise ModelError("PyTorch sans CUDA : installez le modèle ONNX ou choisissez le CPU.")
-        return TorchEngine(spec)  # repli de développement (PyTorch installé)
     if spec.method in METHODS:
         raise ModelError(f"{spec.label} n'est pas installé : ouvrez le gestionnaire de modèles.")
     raise ModelError(f"Méthode inconnue : {spec.method}.")
@@ -653,22 +519,16 @@ class EngineCache:
         return engine
 
     def _evict(self):
-        evicted = False
         while len(self.engines) > self.capacity:
             self.engines.pop(next(iter(self.engines))).close()
-            evicted = True
         gpu = [s for s in self.engines if s.backend == "cuda" and s.method not in ("Original", "Bicubique")]
         for spec in gpu[:max(0, len(gpu) - self.gpu_capacity)]:
             self.engines.pop(spec).close()
-            evicted = True
-        if evicted:
-            release_cuda_cache()
 
     def keep_only(self, spec: EngineSpec) -> None:
         """Libère tous les autres moteurs (après un manque de mémoire GPU)."""
         for other in [s for s in self.engines if s != spec]:
             self.engines.pop(other).close()
-        release_cuda_cache()
 
     def close(self):
         for engine in self.engines.values():

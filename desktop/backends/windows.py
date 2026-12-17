@@ -19,7 +19,6 @@ from __future__ import annotations
 import ctypes
 from ctypes import wintypes
 import threading
-import time
 
 import numpy as np
 

@@ -13,7 +13,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon, QKeySequence
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFileDialog, QFormLayout,
                                QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-                               QPushButton, QSizePolicy, QSpinBox, QStackedWidget, QTabWidget, QToolButton,
+                               QPushButton, QSizePolicy, QSpinBox, QStackedWidget, QToolButton,
                                QVBoxLayout, QWidget)
 
 from desktop import games as games_mod
@@ -24,7 +24,7 @@ from desktop.inference import InferenceWorker, Job
 from desktop import backends
 from desktop.play import CAPTURE_LABEL, DEFAULT_HOTKEYS, HOTKEY_LABEL, hotkey_label
 from desktop.recorder import SESSIONS_ROOT, SessionRecorder, list_sessions, load_session
-from desktop.widgets import MODE_LABELS, MODES, CompareView
+from desktop.widgets import MODE_LABELS, CompareView
 
 REMOTE_CODECS = [("JPEG 95 → JPEG 90 (défaut)", {"out_codec": "jpeg", "quality": 90}),
                  ("JPEG 95 → JPEG 80 (réseau lent)", {"out_codec": "jpeg", "quality": 80}),
@@ -152,7 +152,7 @@ class SpecSelector(QWidget):
         if backend == "remote":
             return f"{method} n'est pas servi par DeepEIRB ({', '.join(self.remote_info.get('models', []))})."
         if backend == "cuda" and not cuda_available():
-            return "CUDA indisponible sur ce poste."
+            return "Aucun GPU compatible détecté : choisissez le backend CPU (plus lent)."
         return f"Aucun poids {method} disponible."
 
 

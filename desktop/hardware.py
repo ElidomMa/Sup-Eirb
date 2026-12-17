@@ -32,23 +32,6 @@ def _platform_key() -> str:
     return "win32" if sys.platform.startswith("win") else ("darwin" if sys.platform == "darwin" else "linux")
 
 
-def _tiny_model() -> bytes:
-    """Graphe ONNX minimal (convolution 3×3) construit sans dépendance au paquet onnx."""
-    import onnx
-    from onnx import TensorProto, helper
-    import numpy as np
-    weight = helper.make_tensor("w", TensorProto.FLOAT, [3, 3, 3, 3],
-                                np.full(81, 1 / 27, np.float32).tolist())
-    node = helper.make_node("Conv", ["x", "w"], ["y"], pads=[1, 1, 1, 1])
-    graph = helper.make_graph([node], "probe",
-                              [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, 3, 8, 8])],
-                              [helper.make_tensor_value_info("y", TensorProto.FLOAT, [1, 3, 8, 8])],
-                              [weight])
-    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
-    model.ir_version = 8
-    return model.SerializeToString()
-
-
 @lru_cache(maxsize=1)
 def onnxruntime():
     import onnxruntime as ort
@@ -77,7 +60,7 @@ def provider_works(provider: str) -> bool:
         import numpy as np
         from pathlib import Path
         probe = Path(__file__).resolve().parents[1] / "models" / "probe.onnx"
-        data = probe.read_bytes() if probe.is_file() else _tiny_model()
+        data = probe.read_bytes()  # convolution 3×3 fournie avec l'application
         options = ort.SessionOptions()
         options.log_severity_level = 3
         session = ort.InferenceSession(data, options, providers=[provider])

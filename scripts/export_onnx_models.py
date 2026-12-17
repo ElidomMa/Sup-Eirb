@@ -183,7 +183,7 @@ def main():
         entry.update(size=path.stat().st_size, sha256=sha256(path), url="")
         entries[entry["id"]] = entry
     for entry in entries.values():  # ESPCN et Sup-EirbNet sont fournis avec l'application
-        if args.release_url and not entry["file"].startswith(("espcn/", "supeirbnet/")):
+        if args.release_url and not entry["file"].startswith(("espcn/", "supeirbnet/", "team/")):
             entry["url"] = f"{args.release_url.rstrip('/')}/{entry['file']}"
     manifest["models"] = sorted(entries.values(), key=lambda e: (e["method"], e["scale"]))
     args.manifest.parent.mkdir(parents=True, exist_ok=True)
