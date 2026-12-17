@@ -1,14 +1,15 @@
-"""Test d'endurance : partie SuperTuxKart continue en mode jeu plein écran (X11).
+"""Mesures en partie réelle, mode jeu plein écran (X11) : SuperTuxKart, SuperTux, Xonotic, Warfork.
 
-    .venv/bin/python scripts/soak_test.py --minutes 10 --method ESPCN --backend cuda
+    .venv/bin/python scripts/soak_test.py --game xonotic --size 960x540 --method ESPCN --minutes 1
 
-Le jeu est lancé par l'application (course immédiate), le mode jeu est activé
-et des touches réelles sont injectées par XTest (accélérer, tourner) pendant
-toute la durée.  L'enregistrement tourne à 1 image/s.  Mesures : FPS SR par
-seconde (moyenne, minimum, p5), latence capture->affichage (médiane, p95),
-FPS de capture, réactivité de l'interface, GPU (utilisation, VRAM) via
-nvidia-smi, mémoire du processus.  Pour finir, le backend distant est rendu
-injoignable afin de vérifier le secours bicubique.  Aucune valeur estimée.
+Le jeu est lancé par l'application, le mode jeu est activé et de vraies entrées
+sont injectées par XTest pendant toute la durée (avancer, tourner ; jeux 3D :
+mouvements de souris = caméra).  Mesures : FPS de capture, d'inférence (images
+SR produites) et réellement affichés ; latence par étape (capture, attente,
+inférence, affichage) et totale capture -> écran (médiane, p95) ; CPU et RAM de
+Sup-Eirb et du jeu ; GPU NVIDIA (utilisation, VRAM) ; réactivité de l'interface.
+Enregistrement facultatif (--record-rate).  Option : secours bicubique quand le
+serveur distant est injoignable.  Aucune valeur estimée.
 """
 
 from __future__ import annotations
@@ -62,11 +63,55 @@ class GpuSampler(threading.Thread):
                 pass
 
 
-def rss_mib():
-    for line in Path("/proc/self/status").read_text().splitlines():
-        if line.startswith("VmRSS:"):
-            return int(line.split()[1]) / 1024
+def rss_mib(pid="self"):
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) / 1024
+    except OSError:
+        pass
     return 0.0
+
+
+def cpu_ticks(pid="self"):
+    """Temps CPU (utilisateur + système) d'un processus, en tops d'horloge."""
+    try:
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return int(fields[11]) + int(fields[12])
+    except (OSError, IndexError, ValueError):
+        return 0
+
+
+class CpuSampler(threading.Thread):
+    """CPU de Sup-Eirb, du jeu (processus et descendants) et du système, RAM du jeu."""
+
+    def __init__(self, game_pids):
+        super().__init__(daemon=True)
+        self.game_pids, self.rows, self.stop = game_pids, [], threading.Event()
+        self.hz, self.cores = os.sysconf("SC_CLK_TCK"), os.cpu_count() or 1
+
+    @staticmethod
+    def _system():
+        values = [int(v) for v in Path("/proc/stat").read_text().split("\n")[0].split()[1:]]
+        return sum(values), values[3] + values[4]  # total, inactif (idle + iowait)
+
+    def run(self):
+        last_t, last_self = time.perf_counter(), cpu_ticks()
+        pids = self.game_pids()
+        last_game = {pid: cpu_ticks(pid) for pid in pids}
+        last_sys = self._system()
+        while not self.stop.wait(2.0):
+            now, own = time.perf_counter(), cpu_ticks()
+            pids = self.game_pids()
+            game = {pid: cpu_ticks(pid) for pid in pids}
+            total, idle = self._system()
+            span = (now - last_t) * self.hz
+            self.rows.append({
+                "sup_eirb_pct": 100 * (own - last_self) / span,  # 100 % = un cœur
+                "jeu_pct": 100 * sum(game[p] - last_game.get(p, game[p]) for p in game) / span,
+                "systeme_pct": 100 * (1 - (idle - last_sys[1]) / max(1, total - last_sys[0])),
+                "jeu_rss_mib": sum(rss_mib(p) for p in pids)})
+            last_t, last_self, last_game, last_sys = now, own, game, (total, idle)
 
 
 def interactive_checks(window, d, key, pump, overlay_set_frame, frozen, method):
@@ -140,7 +185,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--minutes", type=float, default=10)
-    parser.add_argument("--game", choices=("supertuxkart", "supertux"), default="supertuxkart")
+    parser.add_argument("--game", choices=("supertuxkart", "supertux", "xonotic", "warfork"),
+                        default="supertuxkart")
+    parser.add_argument("--record-rate", type=float, default=0.0,
+                        help="intervalle d'enregistrement en secondes (0 = sans enregistrement)")
+    parser.add_argument("--no-fallback", action="store_true", help="sans test du secours bicubique")
     parser.add_argument("--size", default="640x360", help="résolution source (fenêtre du jeu)")
     parser.add_argument("--no-checks", action="store_true", help="sans contrôles clavier (session verrouillée)")
     parser.add_argument("--method", default="ESPCN")
@@ -160,9 +209,25 @@ def main():
         race = games.Game("SuperTuxKart (course)", stk.command + ["-R", "--laps=999", "--numkarts=4"],
                           stk.window_class, stk.size_args, stk.flatpak_id, builtin=True)
         drive, turns = "Up", ("Left", "Right")
-    else:
+    elif args.game == "supertux":
         race = next(g for g in games.builtin_games() if g.name == "SuperTux")
         drive, turns = "Right", ("space", "Up")  # carte du monde / niveau : avancer, sauter
+    elif args.game == "xonotic":
+        # Partie locale hors ligne contre 3 robots, fenêtrée à la taille source, vsync désactivée.
+        script = Path(os.environ.get("XONOTIC_DIR", Path.home() / "Games/Xonotic")) / "xonotic-linux-sdl.sh"
+        race = games.Game("Xonotic", [str(script), "+set", "bot_number", "3", "+set", "g_maplist", "stormkeep",
+                                      "+map", "stormkeep"], r"(?i)xonotic",
+                          ["+vid_fullscreen", "0", "+vid_width", "{w}", "+vid_height", "{h}", "+vid_vsync", "0"])
+        drive, turns = "w", ("a", "d")
+    else:
+        # Warfork (Steam) : partie locale contre des robots, sans serveur en ligne.
+        race = games.Game("Warfork", ["flatpak", "run", "com.valvesoftware.Steam", "-applaunch", "671610",
+                                      "+g_numbots", "3", "+map", os.environ.get("WARFORK_MAP", "wfdm1")],
+                          r"(?i)warfork|steam_app_671610\b",
+                          ["+vid_fullscreen", "0", "+vid_mode", "-1", "+vid_customwidth", "{w}",
+                           "+vid_customheight", "{h}", "+r_swapinterval", "0"])
+        drive, turns = "w", ("a", "d")
+    camera = args.game in ("xonotic", "warfork")
     window.games.insert(0, race)
     window.game_combo.insertItem(0, race.name)
     window.game_combo.setCurrentIndex(0)
@@ -176,7 +241,8 @@ def main():
 
     def collect(result):
         results.append((result.done_at, result.latency_ms, bool(result.fallback),
-                        result.frame.image.shape[1], result.spec.method))
+                        result.frame.image.shape[1], result.spec.method, result.inference_ms,
+                        result.frame.capture_ms, result.output.shape[1], result.output.shape[0]))
         original(result)
 
     window.inference.on_result = collect
@@ -189,8 +255,9 @@ def main():
         if frozen[0]:
             return  # test de boucle de capture : la surcouche garde l'image de contrôle
         if window.last_result is not None:
-            displayed.append((time.perf_counter(),
-                              (time.perf_counter() - window.last_result.frame.captured_at) * 1000))
+            now = time.perf_counter()
+            displayed.append((now, (now - window.last_result.frame.captured_at) * 1000,
+                              (now - window.last_result.done_at) * 1000))
         play_set_frame(image, hud)
 
     window.play.set_frame = on_display
@@ -212,7 +279,7 @@ def main():
 
     report = {"date": time.strftime("%Y-%m-%d %H:%M:%S"), "log": str(log_path),
               "spec": f"{args.method} x{args.scale} ({args.backend})", "source": args.size,
-              "jeu": args.game}
+              "jeu": args.game, "enregistrement_intervalle_s": args.record_rate}
     sampler = GpuSampler(os.getpid())
     from Xlib import X, XK, display as xdisplay
     from Xlib.ext import xtest
@@ -237,9 +304,13 @@ def main():
         selector.backend.setCurrentIndex(selector.backend.findData(args.backend))
         selector.scale.setCurrentIndex(selector.scale.findData(args.scale))
         window._spec_changed()
-        window.record_rate.setCurrentIndex(window.record_rate.findData(1.0))
-        window.record_button.setChecked(True)
-        pump(8)  # course lancée, modèle chargé
+        if args.record_rate > 0:
+            index = window.record_rate.findData(args.record_rate)
+            if index < 0:
+                raise RuntimeError(f"Fréquence d'enregistrement indisponible : {args.record_rate} s")
+            window.record_rate.setCurrentIndex(index)
+            window.record_button.setChecked(True)
+        pump(15 if camera else 8)  # partie lancée (carte chargée), modèle chargé
         window.toggle_play()
         pump(1)
         if not window.play.active:
@@ -247,8 +318,20 @@ def main():
         if not args.no_checks:
             report["controles"] = interactive_checks(window, d, key, pump, play_set_frame, frozen,
                                                      args.method)
+            if camera:  # mouvement de souris réel -> la caméra du jeu tourne
+                before = window.last_frame.image.copy()
+                for _ in range(10):
+                    xtest.fake_input(d, X.MotionNotify, detail=1, x=40, y=0)
+                    d.sync()
+                    pump(0.03)
+                pump(0.5)
+                after = window.last_frame.image.copy()
+                report["controles"]["camera_souris"] = float(np.mean(np.abs(
+                    after.astype(np.int16) - before))) > 2.0
             print(json.dumps(report["controles"], ensure_ascii=False), flush=True)
         sampler.start()
+        cpu = CpuSampler(lambda: window.process.pids() if window.process and window.process.running() else set())
+        cpu.start()
         start_index, start_capture = len(results), window.capture.index
         capture_ref = window.capture
         started = time.perf_counter()
@@ -264,16 +347,30 @@ def main():
             key(side, True)
             pump(0.4)
             key(side, False)
-            pump(1.2)
+            if camera:  # balayage de caméra à la souris (va-et-vient)
+                for _ in range(8):
+                    xtest.fake_input(d, X.MotionNotify, detail=1, x=30 if turn % 2 else -30, y=0)
+                    d.sync()
+                    pump(0.05)
+                pump(0.8)
+            else:
+                pump(1.2)
         elapsed = time.perf_counter() - started
         key(drive, False)
         sampler.stop.set()
+        cpu.stop.set()
         rows = results[start_index:]
         times = np.array([r[0] for r in rows])
         per_second = np.histogram(times, bins=np.arange(started, started + int(elapsed) + 1))[0]
         latencies = [r[1] for r in rows]
-        shown = [lat for t, lat in displayed if t >= started]
-        gpu = sampler.rows
+        shown_rows = [row for row in displayed if row[0] >= started]
+        shown = [row[1] for row in shown_rows]
+        inference = [r[5] for r in rows]
+        waits = [max(0.0, r[1] - r[5]) for r in rows]
+        gpu, cpu_rows = sampler.rows, cpu.rows
+
+        def mean(key):
+            return round(statistics.mean(r[key] for r in cpu_rows), 1) if cpu_rows else None
         report.update({
             "duree_s": round(elapsed, 1),
             "images_sr": len(rows),
@@ -281,6 +378,21 @@ def main():
             "fps_min_1s": int(per_second.min()), "fps_p5_1s": percentile(per_second, 5),
             "secondes_sous_30fps": int((per_second < 30).sum()),
             "fps_capture": round(((window.capture or capture_ref).index - start_capture) / elapsed, 2),
+            "fps_affiches": round(len(shown_rows) / elapsed, 2),
+            "sorties": sorted({f"{r[7]}x{r[8]}" for r in rows}),
+            "etapes_ms_mediane": {
+                "capture": percentile([r[6] for r in rows], 50),
+                "attente_avant_inference": percentile(waits, 50),
+                "inference": percentile(inference, 50),
+                "affichage": percentile([row[2] for row in shown_rows], 50)},
+            "etapes_ms_p95": {
+                "capture": percentile([r[6] for r in rows], 95),
+                "attente_avant_inference": percentile(waits, 95),
+                "inference": percentile(inference, 95),
+                "affichage": percentile([row[2] for row in shown_rows], 95)},
+            "cpu_sup_eirb_pct_coeur": mean("sup_eirb_pct"), "cpu_jeu_pct_coeur": mean("jeu_pct"),
+            "cpu_systeme_pct": mean("systeme_pct"), "coeurs": os.cpu_count(),
+            "ram_jeu_mib_max": round(max((r["jeu_rss_mib"] for r in cpu_rows), default=0), 1),
             "latence_sr_ms_mediane": percentile(latencies, 50),
             "latence_sr_ms_p95": percentile(latencies, 95),
             "latence_affichage_ms_mediane": percentile(shown, 50),
@@ -300,6 +412,8 @@ def main():
             "jeu_toujours_actif": bool(window.process and window.process.running()),
         })
         print(json.dumps(report, indent=2, ensure_ascii=False), flush=True)
+        if args.no_fallback:
+            return
         # Secours : serveur injoignable -> bicubique, sans arrêter le jeu ni l'application.
         window.remote_edit.setText("http://127.0.0.1:9")
         window.check_remote()

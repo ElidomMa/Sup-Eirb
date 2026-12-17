@@ -39,9 +39,11 @@ def onnxruntime():
     from desktop import gpu_pack
     if gpu_pack.installed():  # pack GPU NVIDIA téléchargé par l'utilisateur (application installée)
         gpu_pack.preload()
-    if hasattr(ort, "preload_dlls"):
+    # Environnement Python avec les paquets nvidia-* (développement) ; dans l'application
+    # empaquetée, seul le pack GPU fournit CUDA (sinon messages « Failed to load » inutiles).
+    if hasattr(ort, "preload_dlls") and not getattr(sys, "frozen", False):
         try:
-            ort.preload_dlls()  # bibliothèques CUDA/cuDNN des paquets nvidia-* si présentes
+            ort.preload_dlls()
         except Exception:
             pass
     return ort

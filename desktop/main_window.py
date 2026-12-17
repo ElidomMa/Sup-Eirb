@@ -31,7 +31,8 @@ REMOTE_CODECS = [("JPEG 95 → JPEG 90 (défaut)", {"out_codec": "jpeg", "qualit
                  ("Brut, sans perte (réseau local rapide)",
                   {"out_codec": "raw", "quality": 0, "in_codec": "raw"})]
 RECORD_RATES = [("1 image / s", 1.0), ("2 images / s", 0.5), ("5 images / s", 0.2),
-                ("10 images / s", 0.1), ("Chaque image", 0.0), ("1 image / 5 s", 5.0)]
+                ("10 images / s", 0.1), ("Chaque image", 0.0), ("1 image / 5 s", 5.0),
+                ("1 image / 30 s", 30.0)]
 
 STYLE = """
 QMainWindow, QWidget { background: #18181b; color: #e4e4e7; font-size: 10pt; }

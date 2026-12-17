@@ -46,7 +46,7 @@ fi
 # 1. Système
 [[ "$(uname -s)" == Linux ]] || fail "ce script est destiné à Linux (Windows : install.ps1, macOS : install-macos.sh)."
 [[ "$(uname -m)" == x86_64 ]] || fail "processeur $(uname -m) non pris en charge (x86-64 requis)."
-glibc=$(ldd --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+$' || echo 0)
+glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}'); glibc=${glibc:-0}
 if [[ "$(printf '%s\n2.35\n' "$glibc" | sort -V | head -1)" != 2.35 ]]; then
   fail "glibc $glibc trop ancienne (2.35 requise : Ubuntu 22.04, Debian 12, Fedora 36 ou plus récent)."
 fi

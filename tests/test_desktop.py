@@ -212,3 +212,26 @@ class WebSocketServerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SteamLibraryTests(unittest.TestCase):
+    def test_flatpak_steam_game_is_launched_through_flatpak_and_matched_by_class(self):
+        import os
+        from desktop import library
+        with tempfile.TemporaryDirectory() as home:
+            apps = Path(home, ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps")
+            apps.mkdir(parents=True)
+            (apps / "libraryfolders.vdf").write_text('"libraryfolders" {}')
+            (apps / "appmanifest_671610.acf").write_text('"AppState" { "appid" "671610" "name" "Warfork" }')
+            (apps / "appmanifest_1070560.acf").write_text(
+                '"AppState" { "appid" "1070560" "name" "Steam Linux Runtime 1.0 (scout)" }')
+            with patch.dict(os.environ, {"HOME": home}):
+                items = library.steam_games()
+        self.assertEqual([i.name for i in items], ["Warfork"])
+        self.assertEqual(items[0].command, ["flatpak", "run", "com.valvesoftware.Steam",
+                                            "steam://rungameid/671610"])
+        import re
+        pattern = re.compile(items[0].window_class)
+        self.assertTrue(pattern.search("warfork"))
+        self.assertTrue(pattern.search("steam_app_671610"))
+        self.assertFalse(pattern.search("steam_app_6716100"))

@@ -106,8 +106,13 @@ def _steam_roots() -> list[Path]:
 
 def steam_games() -> list[LibraryItem]:
     items, seen = [], set()
-    launcher = "steam" if not sys.platform.startswith("win") else "explorer"
     for root in _steam_roots():
+        if sys.platform.startswith("win"):
+            launcher = ["explorer"]
+        elif "com.valvesoftware.Steam" in str(root):  # Steam installé en Flatpak
+            launcher = ["flatpak", "run", "com.valvesoftware.Steam"]
+        else:
+            launcher = ["steam"]
         for manifest in root.glob("appmanifest_*.acf"):
             text = manifest.read_text(errors="replace")
             appid = re.search(r'"appid"\s+"(\d+)"', text)
@@ -117,8 +122,11 @@ def steam_games() -> list[LibraryItem]:
             if re.search(r"Steamworks|Proton|Runtime|Redistributable", name.group(1)):
                 continue  # composants techniques, pas des jeux
             seen.add(appid.group(1))
-            items.append(LibraryItem(name.group(1), [launcher, f"steam://rungameid/{appid.group(1)}"],
-                                     "Steam", True))
+            # Le jeu est lancé par le client Steam (pas un descendant de Sup-Eirb) : fenêtre
+            # reconnue par sa classe (« steam_app_ID » sous Proton, nom du jeu en natif).
+            word = re.escape(re.split(r"[\s:]+", name.group(1))[0])
+            items.append(LibraryItem(name.group(1), launcher + [f"steam://rungameid/{appid.group(1)}"],
+                                     "Steam", True, rf"(?i)steam_app_{appid.group(1)}\b|{word}"))
     return items
 
 
