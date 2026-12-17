@@ -35,7 +35,11 @@ DEFAULT_REMOTE_URL = "http://127.0.0.1:18000"
 REMOTE_MAX_INPUT = (640, 360)
 
 SUPEIRBNET = ("Sup-EirbNet Tiny", "Sup-EirbNet Fast", "Sup-EirbNet Quality")
-METHODS = ("Original", "Bicubique", "ESPCN", "U-Net", "U-Net v2", "SPAN", "EDSR") + SUPEIRBNET
+# Catalogue de cette version : les modèles de l'équipe et la bicubique comme référence.
+# ESPCN et Sup-EirbNet restent dans le dépôt (code, ONNX, tests) mais hors catalogue :
+# ni proposés dans l'interface, ni embarqués dans les installateurs.
+METHODS = ("Original", "Bicubique", "U-Net", "U-Net v2", "SPAN", "EDSR")
+HORS_CATALOGUE = ("ESPCN",) + SUPEIRBNET
 # « cuda » désigne le GPU local quel que soit le fournisseur ONNX Runtime retenu
 # (CUDA, DirectML, Core ML, OpenVINO) : la clé est conservée pour les réglages existants.
 BACKENDS = ("cuda", "cpu", "remote")
@@ -62,10 +66,6 @@ class EngineSpec:
 def cuda_available() -> bool:
     """Un GPU local est utilisable par ONNX Runtime (vérifié par une vraie inférence)."""
     return hardware.gpu_available()
-
-
-def cuda_name() -> str:
-    return hardware.gpu_name()
 
 
 def local_scales(method: str) -> tuple[int, ...]:
@@ -490,7 +490,7 @@ def create_engine(spec: EngineSpec, remote_url: str = DEFAULT_REMOTE_URL,
     entry = model_registry.find(spec.method, spec.scale)
     if entry is not None and entry.installed:
         return SupEirbEngine(spec, entry) if entry.kind == "recurrent" else OnnxEngine(spec, entry)
-    if spec.method in METHODS:
+    if spec.method in METHODS + HORS_CATALOGUE:
         raise ModelError(f"{spec.label} n'est pas installé : ouvrez le gestionnaire de modèles.")
     raise ModelError(f"Méthode inconnue : {spec.method}.")
 

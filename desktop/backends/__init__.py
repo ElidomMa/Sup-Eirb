@@ -85,10 +85,6 @@ class WaylandBackend(X11Backend):
             return []
         return super().list_windows()
 
-    def make_portal_source(self):
-        from desktop.capture import PortalSource
-        return PortalSource()
-
 
 def current() -> Backend:
     if sys.platform.startswith("win"):

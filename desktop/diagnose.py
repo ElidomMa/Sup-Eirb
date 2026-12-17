@@ -88,7 +88,7 @@ def checks() -> list[tuple[str, str, str]]:
         if gpu:
             rows.append((OK, "Accélération GPU", f"{hardware.PROVIDER_LABELS[gpu]} ({hardware.gpu_name()})"))
         else:
-            advice = "le mode CPU fonctionne (plus lent : ESPCN ou Bicubique, petites résolutions)."
+            advice = "le mode CPU fonctionne (lent : Bicubique, ou U-Net en petite résolution)."
             if system == "Linux" and any("NVIDIA" in a for a in adapters):
                 from desktop import gpu_pack
                 advice = ("GPU NVIDIA présent mais CUDA indisponible : installer le « pack GPU NVIDIA » "

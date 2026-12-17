@@ -10,7 +10,6 @@ from PySide6.QtWidgets import QWidget
 
 from desktop.play import fit_rect, to_qimage
 
-MODES = ("original", "enhanced", "side", "split")
 MODE_LABELS = {"original": "Original", "enhanced": "Super-résolu", "side": "Côte à côte",
                "split": "Curseur"}
 

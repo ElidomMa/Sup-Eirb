@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHB
 
 from desktop import games as games_mod
 from desktop import hardware, library, model_registry
-from desktop.engines import EngineSpec, create_engine, local_scales
+from desktop.engines import METHODS, EngineSpec, create_engine, local_scales
 from desktop.play import ACTION_LABELS, DEFAULT_HOTKEYS
 
 PROFILES = ("Performance", "Balanced", "Quality", "Custom")
@@ -26,9 +26,10 @@ TARGETS = [("Écran (natif)", None), ("1280 × 720", (1280, 720)), ("1920 × 108
 def profile_choice(profile: str) -> tuple[str, int] | None:
     """Modèle et facteur d'un profil, parmi les modèles réellement installés."""
     preferences = {
-        "Performance": [("ESPCN", 2), ("Sup-EirbNet Tiny", 2), ("Bicubique", 2)],
-        "Balanced": [("Sup-EirbNet Tiny", 2), ("U-Net", 2), ("ESPCN", 2)],
-        "Quality": [("Sup-EirbNet Quality", 2), ("Sup-EirbNet Fast", 2), ("SPAN", 2), ("U-Net", 2)],
+        # Ordre fondé sur les mesures GTX 1650 (docs/results/inference_gtx1650.json).
+        "Performance": [("U-Net", 4), ("U-Net", 2), ("Bicubique", 2)],
+        "Balanced": [("U-Net v2", 4), ("U-Net", 3), ("U-Net", 2)],
+        "Quality": [("SPAN", 2), ("EDSR", 2), ("U-Net", 2)],
     }
     for method, scale in preferences.get(profile, []):
         if scale in local_scales(method):
@@ -194,7 +195,7 @@ class ModelsPage(QWidget):
 
     def refresh(self):
         self._update_pack()
-        self.entries = model_registry.load_manifest()
+        self.entries = [e for e in model_registry.load_manifest() if e.method in METHODS]
         self.table.setRowCount(len(self.entries))
         for row, entry in enumerate(self.entries):
             state = "installé" if entry.installed else ("disponible" if entry.url else "non publié")
@@ -400,18 +401,19 @@ class BenchmarkPage(QWidget):
         def work():
             from stream_protocol import validation_image
             base = validation_image()
-            methods = [m for m in ("ESPCN", "U-Net", "SPAN", "Sup-EirbNet Tiny", "Sup-EirbNet Fast",
-                                   "Sup-EirbNet Quality", "Bicubique") if 2 in local_scales(m)]
+            # Chaque méthode du catalogue à son plus petit facteur installé.
+            methods = [(m, min(local_scales(m))) for m in METHODS[1:] if local_scales(m)]
             try:
-                for method in methods:
-                    engine = create_engine(EngineSpec(method, 2, backend))
+                for method, scale in methods:
+                    engine = create_engine(EngineSpec(method, scale, backend))
                     for width, height in self.RESOLUTIONS:
                         image = cv2.resize(base, (width, height), interpolation=cv2.INTER_AREA)
                         for _ in range(3):
                             engine.process(image)
                         samples = sorted(engine.process(image)[1]["inference_ms"] for _ in range(20))
                         median, p95 = samples[10], samples[18]
-                        self.signals.row.emit([method, f"{width}×{height}", f"{width * 2}×{height * 2}",
+                        self.signals.row.emit([f"{method} x{scale}", f"{width}×{height}",
+                                               f"{width * scale}×{height * scale}",
                                                f"{median:.1f}", f"{p95:.1f}", f"{1000 / median:.1f}"])
                     engine.close()
                 self.signals.done.emit("")

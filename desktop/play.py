@@ -27,17 +27,13 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
 
 from desktop.x11 import ControlMask, ShiftMask, X11Connection, X11Error, xlib
 
-# Raccourcis globaux du mode jeu (Ctrl + touche de fonction), configurables dans
-# les paramètres : action -> touche.  Ctrl+F1..F12 évite les conflits avec les jeux.
+# Raccourcis globaux du mode jeu (Ctrl + touche de fonction, Ctrl+Maj pour quitter),
+# configurables dans les paramètres : action -> touche.
 DEFAULT_HOTKEYS = {"quit": "F12", "capture": "F9", "next_model": "F5", "toggle_sr": "F6"}
 ACTION_LABELS = {"quit": "quitter", "capture": "capture", "next_model": "modèle suivant",
                  "toggle_sr": "SR on/off"}
-HOTKEY = DEFAULT_HOTKEYS["quit"]
 HOTKEY_LABEL = "Ctrl+Maj+F12"
-CAPTURE_KEY = DEFAULT_HOTKEYS["capture"]
 CAPTURE_LABEL = "Ctrl+F9"
-MODEL_KEY = DEFAULT_HOTKEYS["next_model"]
-MODEL_LABEL = "Ctrl+F5"
 
 
 def hotkey_label(key: str, action: str | None = None) -> str:

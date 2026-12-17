@@ -6,8 +6,6 @@ from pathlib import Path
 root = Path(SPECPATH).parent
 datas = [(str(root / "models" / "manifest.json"), "models"),
          (str(root / "models" / "probe.onnx"), "models"),
-         (str(root / "models" / "espcn"), "models/espcn"),
-         (str(root / "models" / "supeirbnet"), "models/supeirbnet"),
          (str(root / "models" / "team"), "models/team"),
          (str(root / "packaging" / "icons" / "sup-eirb-256.png"), "packaging/icons")]
 hidden = ["desktop.pages", "desktop.diagnose", "desktop.backends", "stream_protocol", "remote_inference",

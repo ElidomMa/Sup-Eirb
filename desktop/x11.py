@@ -212,10 +212,6 @@ PropertyChangeMask, PropModeAppend = 1 << 22, 2
 IPC_PRIVATE, IPC_CREAT, IPC_RMID = 0, 0o1000, 0
 
 
-def x11_available() -> bool:
-    return xlib is not None and bool(os.environ.get("DISPLAY"))
-
-
 @dataclass(frozen=True)
 class WindowInfo:
     xid: int
@@ -266,10 +262,6 @@ class X11Connection:
         if name not in self._atoms:
             self._atoms[name] = xlib.XInternAtom(self.display, name.encode(), 0)
         return self._atoms[name]
-
-    def screen_size(self) -> tuple[int, int]:
-        screen = xlib.XDefaultScreen(self.display)
-        return xlib.XDisplayWidth(self.display, screen), xlib.XDisplayHeight(self.display, screen)
 
     def _property(self, window: int, name: str, kind: int = 0, length: int = 4096):
         actual, fmt = Atom(), c_int()
@@ -368,14 +360,6 @@ class X11Connection:
         xlib.XSendEvent(self.display, self.root, 0,
                         SubstructureRedirectMask | SubstructureNotifyMask, ctypes.byref(event))
         xlib.XFlush(self.display)
-
-    def active_window(self) -> int:
-        values, fmt, _ = self._property(self.root, "_NET_ACTIVE_WINDOW")
-        return int(values[0]) if fmt == 32 and values else 0
-
-    def move_resize(self, window: int, x: int, y: int, width: int, height: int) -> None:
-        xlib.XMoveResizeWindow(self.display, window, x, y, width, height)
-        self.sync_error()
 
     # -- pointeur ---------------------------------------------------------
     def pointer(self) -> tuple[int, int]:

@@ -52,10 +52,6 @@ def _wheel(package: str, version: str) -> dict:
     raise RuntimeError(f"{package} {version} : aucune roue Linux x86-64 sur PyPI.")
 
 
-def download_size() -> int:
-    return sum(_wheel(p, v)["size"] for p, v in PACKAGES)
-
-
 def install(progress=None) -> Path:
     """Télécharge, vérifie et extrait les bibliothèques ; idempotent."""
     if not supported():

@@ -502,7 +502,7 @@ class MainWindow(QMainWindow):
 
         box = QGroupBox("Super-résolution")
         box_layout = QVBoxLayout(box)
-        self.selector = SpecSelector(default_method="ESPCN")
+        self.selector = SpecSelector(default_method="U-Net" if cuda_available() else "Bicubique")
         self.selector.changed.connect(self._spec_changed)
         box_layout.addWidget(self.selector)
         remote_row = QHBoxLayout()
@@ -845,7 +845,7 @@ class MainWindow(QMainWindow):
         self.input_width.setValue(int(settings.value("width", 640)))
         self.input_height.setValue(int(settings.value("height", 360)))
         selector = self.selector
-        method = settings.value("method", "ESPCN")
+        method = settings.value("method", selector.method.currentText())
         if selector.method.findText(method) >= 0:
             selector.method.setCurrentText(method)
         index = selector.backend.findData(settings.value("backend", selector.backend.currentData()))

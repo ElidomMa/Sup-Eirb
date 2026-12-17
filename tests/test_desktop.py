@@ -250,6 +250,30 @@ class WebSocketServerTests(unittest.TestCase):
         self.assertEqual(stream_protocol.decode(payload, "png").shape, (40, 60, 3))
 
 
+
+class CatalogTests(unittest.TestCase):
+    def test_catalog_is_team_models_and_bicubic_reference(self):
+        from desktop.engines import HORS_CATALOGUE, METHODS
+        self.assertEqual(METHODS, ("Original", "Bicubique", "U-Net", "U-Net v2", "SPAN", "EDSR"))
+        self.assertEqual(HORS_CATALOGUE, ("ESPCN", "Sup-EirbNet Tiny", "Sup-EirbNet Fast",
+                                          "Sup-EirbNet Quality"))
+
+    def test_team_models_are_installed_with_expected_scales(self):
+        from desktop.engines import local_scales
+        expected = {"U-Net": (2, 3, 4), "U-Net v2": (4,), "SPAN": (2, 3, 4), "EDSR": (2, 3, 4),
+                    "Bicubique": (2, 3, 4)}
+        for method, scales in expected.items():
+            with self.subTest(method=method):
+                self.assertEqual(tuple(sorted(local_scales(method))), scales)
+
+    def test_profiles_only_use_catalog_models(self):
+        from desktop.engines import METHODS
+        from desktop.pages import PROFILES, profile_choice
+        for profile in PROFILES[:-1]:
+            with self.subTest(profile=profile):
+                self.assertIn(profile_choice(profile)[0], METHODS)
+
+
 if __name__ == "__main__":
     unittest.main()
 

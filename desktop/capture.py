@@ -66,9 +66,6 @@ class LatestSlot:
             value, self._value = self._value, None
             return value
 
-    def peek(self):
-        return self._value
-
     def wake(self):
         with self._condition:
             self._condition.notify_all()
@@ -245,9 +242,6 @@ class CaptureWorker(threading.Thread):
         self.last_ms = 0.0
         self._times: list[float] = []
         self.blank = 0
-
-    def set_fps(self, fps: float):
-        self.interval = 1.0 / max(1.0, fps)
 
     @property
     def fps(self) -> float:

@@ -13,7 +13,6 @@ import shutil
 import subprocess
 import sys
 import threading
-import time
 
 # Ordre de préférence pour « GPU local » selon la plateforme.
 GPU_PROVIDERS = {
@@ -149,14 +148,3 @@ class GpuMonitor(threading.Thread):
     def stop(self):
         self.stop_event.set()
 
-
-def benchmark_session(session, feeds: dict, runs: int = 20) -> dict:
-    for _ in range(3):
-        session.run(None, feeds)
-    samples = []
-    for _ in range(runs):
-        started = time.perf_counter()
-        session.run(None, feeds)
-        samples.append((time.perf_counter() - started) * 1000)
-    samples.sort()
-    return {"median_ms": samples[len(samples) // 2], "p95_ms": samples[int(0.95 * (runs - 1))]}
