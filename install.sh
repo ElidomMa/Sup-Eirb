@@ -86,7 +86,9 @@ shopt -s globstar nullglob
 essential=("$PREFIX"/**/libQt6{Core,Gui,Widgets,DBus,XcbQpa,OpenGL}.so.6 "$PREFIX"/**/platforms/libqxcb.so
            "$PREFIX"/**/libonnxruntime.so.*)
 known_libs=$(/sbin/ldconfig -p 2>/dev/null || ldconfig -p 2>/dev/null || true)
-mapfile -t missing < <({ for lib in "${essential[@]}"; do ldd "$lib" 2>/dev/null; done \
+# Même recherche qu'à l'exécution : le lanceur PyInstaller ajoute _internal au chemin.
+bundle="$PREFIX/usr/bin/_internal"
+mapfile -t missing < <({ for lib in "${essential[@]}"; do LD_LIBRARY_PATH="$bundle" ldd "$lib" 2>/dev/null; done \
                          | awk '/not found/ {print $1}' | grep -vE -- '-[0-9a-f]{8}\.so'
                        # chargées dynamiquement (ctypes) par la capture X11 : invisibles pour ldd
                        for lib in libX11.so.6 libXext.so.6 libXfixes.so.3 libXcomposite.so.1; do
