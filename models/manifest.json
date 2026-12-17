@@ -251,6 +251,20 @@
       "size": 12108859,
       "sha256": "118357d25303beb54b201b34a5b0c5f16c2cd6b6c08469054c3ee471cb62a39a",
       "url": ""
+    },
+    {
+      "id": "unet-v2-x4",
+      "method": "U-Net v2",
+      "scale": 4,
+      "file": "team/unet_v2_x4_bgr8.onnx",
+      "kind": "rgb",
+      "license": "équipe Sup-Eirb",
+      "pad": 8,
+      "description": "U-Net v2 x4 (ResBlock + PixelShuffle, perte L1 ; branche unet_optim) — DIV2K x4 : 29,84 dB contre 29,57 dB pour U-Net v1",
+      "io": "bgr8",
+      "size": 12285284,
+      "sha256": "ee5afc54701f466585f4a3acd5291715b87c272eb86bd00362145d388dd89ec8",
+      "url": ""
     }
   ]
 }

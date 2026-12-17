@@ -35,7 +35,7 @@ DEFAULT_REMOTE_URL = "http://127.0.0.1:18000"
 REMOTE_MAX_INPUT = (640, 360)
 
 SUPEIRBNET = ("Sup-EirbNet Tiny", "Sup-EirbNet Fast", "Sup-EirbNet Quality")
-METHODS = ("Original", "Bicubique", "ESPCN", "U-Net", "SPAN", "EDSR") + SUPEIRBNET
+METHODS = ("Original", "Bicubique", "ESPCN", "U-Net", "U-Net v2", "SPAN", "EDSR") + SUPEIRBNET
 # « cuda » désigne le GPU local quel que soit le fournisseur ONNX Runtime retenu
 # (CUDA, DirectML, Core ML, OpenVINO) : la clé est conservée pour les réglages existants.
 BACKENDS = ("cuda", "cpu", "remote")

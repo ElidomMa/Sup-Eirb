@@ -1187,7 +1187,7 @@ def run(argv=None) -> int:
 
 
 def self_test(window) -> dict:
-    """Interface construite + inférence réelle de chaque modèle installé (x2, 320×180)."""
+    """Interface construite + inférence réelle de chaque modèle installé (320×180)."""
     import sys
     import numpy as np
     from desktop import hardware
@@ -1199,19 +1199,20 @@ def self_test(window) -> dict:
               "torch_loaded": "torch" in sys.modules, "pages": list(window.pages),
               "backend": window.backend.name, "hardware": hardware.describe(), "models": []}
     ok = True
-    for method in ("Bicubique", "ESPCN", "U-Net", "SPAN", "EDSR", "Sup-EirbNet Tiny",
-                   "Sup-EirbNet Fast", "Sup-EirbNet Quality"):
-        if 2 not in local_scales(method):
+    for method in METHODS[1:]:  # chaque méthode installée, à son plus petit facteur
+        scales = local_scales(method)
+        if not scales:
             continue
+        scale = min(scales)
         for backend in (["cuda"] if hardware.gpu_available() else []) + ["cpu"]:
-            row = {"model": method, "backend": backend}
+            row = {"model": method, "scale": scale, "backend": backend}
             try:
-                engine = create_engine(EngineSpec(method, 2, backend))
+                engine = create_engine(EngineSpec(method, scale, backend))
                 output, _ = engine.process(image)
                 times = [engine.process(image)[1]["inference_ms"] for _ in range(3)]
                 row.update(device=engine.device, output=list(output.shape),
                            median_ms=round(float(np.median(times)), 2),
-                           ok=output.shape == (360, 640, 3))
+                           ok=output.shape == (180 * scale, 320 * scale, 3))
                 engine.close()
             except Exception as exc:
                 row.update(ok=False, error=str(exc))

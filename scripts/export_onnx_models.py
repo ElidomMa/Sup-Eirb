@@ -2,6 +2,7 @@
 
     .venv/bin/python scripts/export_onnx_models.py --team            # U-Net, SPAN, EDSR x2/x3/x4
     .venv/bin/python scripts/export_onnx_models.py --checkpoint runs/tiny_x2/best.pt
+    .venv/bin/python scripts/export_onnx_models.py --unet "U-Net v2:4:checkpoints_v2_l1/unet_x4_best.pt"
     .venv/bin/python scripts/export_onnx_models.py --release-url https://github.com/<dépôt>/releases/download/models-v1
 
 Outil de développement (PyTorch requis) ; l'application, elle, n'utilise que les
@@ -77,33 +78,54 @@ def to_bgr8(entry: dict, output: Path) -> dict:
     return {**entry, "file": target.name, "io": "bgr8"}
 
 
-def export_team(output: Path) -> list[dict]:
-    from super_resolution import create_processor, supported_scales
+def export_rgb(model, name: str, scale: int, output: Path, description: str,
+               license_: str, pad: int) -> dict:
+    """Exporte un réseau RGB x -> y (entrée [0, 1], tailles dynamiques) et vérifie l'écart."""
     from stream_protocol import validation_image
-    entries = []
     # Image de type jeu (dégradés, contours, texte) : le bruit uniforme fait diverger
     # l'attention sigmoïde de SPAN sur quelques pixels sans rapport avec l'usage réel.
     x = torch.from_numpy(validation_image()[:72, :120, ::-1].copy()).permute(2, 0, 1)[None].float() / 255
+    model = model.eval()
+    path = output / f"{name.replace('-', '').replace(' ', '_').lower()}_x{scale}.onnx"
+    torch.onnx.export(model, x, str(path), input_names=["x"], output_names=["y"],
+                      opset_version=17, dynamic_axes={"x": {2: "h", 3: "w"},
+                                                      "y": {2: "H", 3: "W"}}, dynamo=False)
+    with torch.no_grad():
+        reference = model(x)
+    error = check(path, reference, {"x": x})
+    if error > 1e-3:
+        raise SystemExit(f"{path.name} : écart ONNX/PyTorch {error:.2e} trop grand")
+    print(f"{path.name}: écart max {error:.1e}, {path.stat().st_size / 1e6:.1f} Mo")
+    return {"id": path.stem.replace("_", "-"), "method": name, "scale": scale,
+            "file": path.name, "kind": "rgb", "license": license_, "pad": pad,
+            "description": description}
+
+
+def export_team(output: Path) -> list[dict]:
+    from super_resolution import create_processor, supported_scales
+    entries = []
     for name in ("U-Net", "SPAN", "EDSR"):
         for scale in supported_scales(name):
-            model = create_processor(name, scale, device="cpu", precision="fp32").model.eval()
-            path = output / f"{name.replace('-', '').lower()}_x{scale}.onnx"
-            torch.onnx.export(model, x, str(path), input_names=["x"], output_names=["y"],
-                              opset_version=17, dynamic_axes={"x": {2: "h", 3: "w"},
-                                                              "y": {2: "H", 3: "W"}}, dynamo=False)
-            with torch.no_grad():
-                reference = model(x)
-            error = check(path, reference, {"x": x})
-            if error > 1e-3:
-                raise SystemExit(f"{path.name} : écart ONNX/PyTorch {error:.2e} trop grand")
-            print(f"{path.name}: écart max {error:.1e}, {path.stat().st_size / 1e6:.1f} Mo")
+            model = create_processor(name, scale, device="cpu", precision="fp32").model
             # U-Net complète l'entrée à un multiple de 8 en interne ; ce calcul serait figé
             # à la taille d'export : l'application fait ce complément (pad = 8).
-            entries.append({"id": path.stem.replace("_", "-"), "method": name, "scale": scale,
-                            "file": path.name, "kind": "rgb", "license": LICENSES[name],
-                            "pad": 8 if name == "U-Net" else 0,
-                            "description": f"{name} x{scale} (poids de l'équipe)"})
+            entries.append(export_rgb(model, name, scale, output, f"{name} x{scale} (poids de l'équipe)",
+                                      LICENSES[name], 8 if name == "U-Net" else 0))
     return entries
+
+
+def export_unet(spec: str, output: Path) -> dict:
+    """« Nom:échelle:chemin » : un checkpoint U-Net (v1 ou v2, architecture détectée)."""
+    from Existing_Models.UNet.unet import unet_class_from_state, unwrap_unet_state
+    name, scale, path = spec.split(":", 2)
+    scale = int(scale)
+    state = unwrap_unet_state(torch.load(path, map_location="cpu", weights_only=True))
+    model_class = unet_class_from_state(state)
+    model = model_class(scale=scale, base=32, depth=3)
+    model.load_state_dict(state, strict=True)
+    return export_rgb(model, name, scale, output,
+                      f"{name} x{scale} ({model_class.__name__}, {Path(path).parent.name}, équipe)",
+                      LICENSES["U-Net"], 2 ** model.depth)
 
 
 def export_checkpoint(checkpoint: Path, output: Path) -> dict:
@@ -166,6 +188,8 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--team", action="store_true")
     parser.add_argument("--checkpoint", type=Path, nargs="*", default=[])
+    parser.add_argument("--unet", nargs="*", default=[], metavar="NOM:ECHELLE:CHEMIN",
+                        help="checkpoint U-Net (v1 ou v2) à exporter sous ce nom de méthode")
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--release-url", default="", help="préfixe des URL de téléchargement publiées")
     parser.add_argument("--manifest", type=Path, default=MANIFEST,
@@ -177,6 +201,7 @@ def main():
     entries = {e["id"]: e for e in manifest["models"]}
     new = export_team(output) if args.team else []
     new += [export_checkpoint(c, output) for c in args.checkpoint]
+    new += [export_unet(spec, output) for spec in args.unet]
     new = [to_bgr8(entry, output) for entry in new]
     for entry in new:
         path = output / entry["file"]
