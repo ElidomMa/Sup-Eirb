@@ -96,7 +96,7 @@ def _edsr_model(torch, scale: int):
 
 class TorchProcessor:
     def __init__(self, name: str, scale: int, model, weights: Path, *,
-                 device="auto", precision="auto", optimize=True):
+                 state=None, device="auto", precision="auto", optimize=True):
         torch = _torch()
         self.name = name
         self.scale = scale
@@ -109,8 +109,9 @@ class TorchProcessor:
             raise ModelError("FP16 n'est proposé que sur CUDA.")
         try:
             # Chargement CPU : pas de seconde copie des poids sur le GPU.
-            state = torch.load(weights, map_location="cpu", weights_only=True)
-            if isinstance(state, dict) and "params" in state:
+            if state is None:
+                state = torch.load(weights, map_location="cpu", weights_only=True)
+            if isinstance(state, dict) and isinstance(state.get("params"), dict):
                 state = state["params"]
             model.load_state_dict(state, strict=True)
         except Exception as exc:
@@ -252,8 +253,12 @@ class UNetProcessor(TorchProcessor):
     def __init__(self, scale: int, weights: Path, **options):
         torch = _torch()
         try:
-            from Existing_Models.UNet.unet import UNetSR
-            model = UNetSR(scale=scale, base=32, depth=3)
+            from Existing_Models.UNet.unet import unet_class_from_state
+            state = torch.load(weights, map_location="cpu", weights_only=True)
+            if isinstance(state, dict) and isinstance(state.get("params"), dict):
+                state = state["params"]
+            model_class = unet_class_from_state(state)
+            model = model_class(scale=scale, base=32, depth=3)
         except Exception as exc:
-            raise ModelError(f"Architecture U-Net indisponible: {exc}") from exc
-        super().__init__("U-Net", scale, model, weights, **options)
+            raise ModelError(f"Architecture ou poids U-Net indisponibles: {exc}") from exc
+        super().__init__("U-Net", scale, model, weights, state=state, **options)

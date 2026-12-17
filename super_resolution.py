@@ -45,7 +45,7 @@ def correction_checkpoints() -> tuple[Path, ...]:
 def available_model_names() -> tuple[str, ...]:
     if os.environ.get("SUP_EIRB_SERVER"):
         return ("U-Net", "SPAN")
-    return tuple(name for name in ("EDSR", "SPAN", "U-Net")
+    return tuple(name for name in ("EDSR", "SPAN", "U-Net", "U-Net-Firewatch")
                  if supported_scales(name))
 
 
@@ -56,6 +56,7 @@ def supported_scales(name: str) -> tuple[int, ...]:
         "EDSR": (2, 3, 4),
         "SPAN": (2, 3, 4),
         "U-Net": (2, 3, 4),
+        "U-Net-Firewatch": (2, 3, 4),
     }
     return tuple(scale for scale in weights.get(name, ())
                  if _weight_path(name, scale).is_file()
@@ -69,7 +70,8 @@ def create_processor(name: str, scale: int, *, device: str = "auto",
     if scale not in supported_scales(name):
         raise ModelError(f"{name} ne possède pas de poids valides pour x{scale}.")
     from model_adapters import EDSRProcessor, SPANProcessor, UNetProcessor
-    processors = {"EDSR": EDSRProcessor, "SPAN": SPANProcessor, "U-Net": UNetProcessor}
+    processors = {"EDSR": EDSRProcessor, "SPAN": SPANProcessor, "U-Net": UNetProcessor,
+                  "U-Net-Firewatch": UNetProcessor}
     try:
         return processors[name](scale, _weight_path(name, scale), device=device,
                                 precision=precision, optimize=optimize)
@@ -78,6 +80,18 @@ def create_processor(name: str, scale: int, *, device: str = "auto",
 
 
 def _weight_path(name: str, scale: int) -> Path:
+    if name == "U-Net-Firewatch":
+        checkpoint_dir = CORRECTIONS_ROOT / "UNet" / "checkpoints"
+        finetuned = checkpoint_dir / "firewatch_finetune" / f"x{scale}" \
+            / f"unet_x{scale}_best.pt"
+        if finetuned.is_file():
+            return finetuned
+        checkpoint = checkpoint_dir / "firewatch_scene6_test" / f"x{scale}" \
+            / f"unet_x{scale}_best.pt"
+        if checkpoint.is_file():
+            return checkpoint
+        return (CORRECTIONS_ROOT / "UNet" / "checkpoints" / "firewatch_x2"
+                / "unet_x2_best.pt") if scale == 2 else checkpoint
     paths = {
         "EDSR": CORRECTIONS_ROOT / "EDSR" / "models" / f"edsrx{scale}.pth",
         "SPAN": CORRECTIONS_ROOT / "SPAN" / "models" / f"spanx{scale}_ch52.pth",

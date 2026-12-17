@@ -17,7 +17,7 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
-from unet import UNetSR
+from unet import unet_class_from_state, unwrap_unet_state
 
 
 # ---------------------------------------------------------------- métriques
@@ -61,6 +61,7 @@ def sync(device):
 
 
 def timed(fn, x, device, reps):
+    fn(x)
     sync(device)
     t0 = time.perf_counter()
     for _ in range(reps):
@@ -96,11 +97,13 @@ def main():
             data_root = test_root
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    torch.backends.cudnn.benchmark = True
     s = args.scale
     output_dir = args.out or os.path.join("results", f"x{s}")
     os.makedirs(output_dir, exist_ok=True)
-    model = UNetSR(s, args.base, args.depth).to(device)
-    model.load_state_dict(torch.load(args.ckpt, map_location=device))
+    state = unwrap_unet_state(torch.load(args.ckpt, map_location=device, weights_only=True))
+    model = unet_class_from_state(state)(s, args.base, args.depth).to(device)
+    model.load_state_dict(state, strict=True)
     model.eval()
     dtype = torch.float16 if (args.fp16 and device.type == "cuda") else torch.float32
     model = model.to(dtype)
