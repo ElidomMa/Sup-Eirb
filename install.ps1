@@ -12,7 +12,7 @@
 param([string]$File = "", [switch]$Yes)
 $ErrorActionPreference = "Stop"
 $Repo = "ElidomMa/Sup-Eirb"
-$Tag = if ($env:SUP_EIRB_TAG) { $env:SUP_EIRB_TAG } else { "v0.1.0-alpha" }
+$Tag = if ($env:SUP_EIRB_TAG) { $env:SUP_EIRB_TAG } else { "v0.2.0" }
 $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
 
 function Say($text) { Write-Host $text -ForegroundColor Cyan }

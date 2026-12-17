@@ -13,7 +13,7 @@
 set -euo pipefail
 
 REPO="ElidomMa/Sup-Eirb"
-TAG="${SUP_EIRB_TAG:-v0.1.0-alpha}"
+TAG="${SUP_EIRB_TAG:-v0.2.0}"
 BASE_URL="https://github.com/$REPO/releases/download/$TAG"
 file="" assume_yes=0
 while [[ $# -gt 0 ]]; do

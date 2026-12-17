@@ -66,7 +66,7 @@ class ModelEntry:
 # Sup-EirbNet une fois entraîné, deviennent disponibles sans réinstaller l'application.
 REMOTE_MANIFEST = os.environ.get(
     "SUP_EIRB_MANIFEST_URL",
-    "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.1.0-alpha/manifest.json")
+    "https://github.com/ElidomMa/Sup-Eirb/releases/download/v0.2.0/manifest.json")
 
 
 def _read(path: Path) -> list[dict]:

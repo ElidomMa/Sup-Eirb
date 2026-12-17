@@ -54,7 +54,7 @@ def _flatpak_installed(app_id: str) -> bool:
 
 
 def builtin_games() -> list[Game]:
-    """SuperTuxKart (démonstration) et SuperTux (alternative légère), natifs ou Flatpak."""
+    """SuperTuxKart, SuperTux et Xonotic (jeu 3D des mesures), natifs ou Flatpak."""
     games = []
     specs = [
         ("SuperTuxKart", ["supertuxkart"], [], "net.supertuxkart.SuperTuxKart",
@@ -62,6 +62,8 @@ def builtin_games() -> list[Game]:
         # Le rendu « auto » de SuperTux 0.7 n'occupe que 3/4 de la fenêtre : OpenGL explicite.
         ("SuperTux", ["supertux2"], ["--renderer", "opengl", "--window"],
          "org.supertuxproject.SuperTux", r"(?i)supertux(?!kart)", ["--geometry", "{w}x{h}"]),
+        ("Xonotic", ["xonotic-sdl", "xonotic"], [], "org.xonotic.Xonotic", r"(?i)xonotic",
+         ["+vid_fullscreen", "0", "+vid_width", "{w}", "+vid_height", "{h}"]),
     ]
     for name, binaries, base_args, app_id, window_class, size_args in specs:
         native = next((shutil.which(b) for b in binaries if shutil.which(b)), None)

@@ -1187,6 +1187,16 @@ def run(argv=None) -> int:
     if "--diagnose" in argv:  # compatibilité de la machine, sans interface
         from desktop.diagnose import main as diagnose
         return diagnose()
+    if "--install-gpu-pack" in argv:  # pack GPU NVIDIA (install.sh), sans interface
+        from desktop import gpu_pack
+        try:
+            path = gpu_pack.install(lambda done, total: print(
+                f"\r  {done / 1e6:.0f} / {total / 1e6:.0f} Mo", end="", flush=True))
+        except Exception as exc:
+            print(f"\nPack GPU NVIDIA non installé : {exc}")
+            return 1
+        print(f"\nPack GPU NVIDIA installé : {path}")
+        return 0
     log_path = setup_logging()
     print(f"Journal : {log_path}")
     # URL DeepEIRB : variable existante, sans activer l'ancien mode « distant seulement ».

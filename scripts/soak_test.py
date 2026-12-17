@@ -1,6 +1,6 @@
 """Mesures en partie réelle, mode jeu plein écran (X11) : SuperTuxKart, SuperTux, Xonotic, Warfork.
 
-    .venv/bin/python scripts/soak_test.py --game xonotic --size 960x540 --method ESPCN --minutes 1
+    .venv/bin/python scripts/soak_test.py --game xonotic --size 960x540 --method U-Net --minutes 1
 
 Le jeu est lancé par l'application, le mode jeu est activé et de vraies entrées
 sont injectées par XTest pendant toute la durée (avancer, tourner ; jeux 3D :
@@ -202,10 +202,12 @@ def main():
                         default="supertuxkart")
     parser.add_argument("--record-rate", type=float, default=0.0,
                         help="intervalle d'enregistrement en secondes (0 = sans enregistrement)")
+    parser.add_argument("--screenshot", type=Path, default=None,
+                        help="enregistre la fenêtre Sup-Eirb (vue côte à côte) dans ce fichier PNG")
     parser.add_argument("--no-fallback", action="store_true", help="sans test du secours bicubique")
     parser.add_argument("--size", default="640x360", help="résolution source (fenêtre du jeu)")
     parser.add_argument("--no-checks", action="store_true", help="sans contrôles clavier (session verrouillée)")
-    parser.add_argument("--method", default="ESPCN")
+    parser.add_argument("--method", default="U-Net")
     parser.add_argument("--scale", type=int, default=2)
     parser.add_argument("--backend", default="cuda")
     parser.add_argument("--remote", default=os.environ.get("SUP_EIRB_REMOTE",
@@ -324,15 +326,23 @@ def main():
             window.record_rate.setCurrentIndex(index)
             window.record_button.setChecked(True)
         pump(15 if camera else 8)  # partie lancée (carte chargée), modèle chargé
+        if args.screenshot:  # interface réelle, jeu en cours : vue côte à côte
+            window.set_view_mode("side")
+            window.mode_buttons["side"].setChecked(True)
+            pump(2)
+            args.screenshot.parent.mkdir(parents=True, exist_ok=True)
+            window.grab().save(str(args.screenshot))
+            window.set_view_mode("enhanced")
+            window.mode_buttons["enhanced"].setChecked(True)
         window.toggle_play()
         pump(1)
         if not window.play.active:
             raise RuntimeError("Mode jeu non activé.")
+        if args.game == "warfork":  # Warfork s'ouvre sur le menu d'équipe : Échap -> spectateur libre
+            key("Escape", True); pump(0.08); key("Escape", False); pump(1.0)
         if not args.no_checks:
             report["controles"] = interactive_checks(window, d, key, pump, play_set_frame, frozen,
                                                      args.method)
-            if args.game == "warfork":  # Warfork s'ouvre sur le menu d'équipe : Échap -> spectateur libre
-                key("Escape", True); pump(0.08); key("Escape", False); pump(1.0)
             if camera:  # mouvement de souris réel -> la caméra du jeu tourne
                 before = window.last_frame.image.copy()
                 for _ in range(10):

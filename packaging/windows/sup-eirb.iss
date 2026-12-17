@@ -1,5 +1,5 @@
 ; Installateur Windows : Sup-Eirb-Setup.exe (Inno Setup 6), à partir du dossier PyInstaller.
-;   iscc /DAppVersion=0.1.0 packaging\windows\sup-eirb.iss
+;   iscc /DAppVersion=0.2.0 packaging\windows\sup-eirb.iss
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif

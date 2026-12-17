@@ -3,17 +3,18 @@
 #
 #   bash install.sh                        télécharge l'AppImage de la release et l'installe
 #   bash install.sh --file Sup-Eirb.AppImage   installe une AppImage déjà téléchargée
-#   bash install.sh --yes                  accepte l'installation des paquets système manquants
+#   bash install.sh --yes                  accepte les paquets système manquants et le pack GPU NVIDIA
 #   bash install.sh --uninstall            désinstalle
 #
 # Facultatif : l'AppImage se lance aussi directement (double-clic).  Ce script ajoute
 # l'application au menu et au bureau, l'extrait (aucun besoin de FUSE), vérifie les
 # bibliothèques système et ne propose d'installer que celles qui manquent (gestionnaire
-# de paquets officiel de la distribution, avec confirmation).  Réexécutable sans risque.
+# de paquets officiel de la distribution, avec confirmation), propose le pack GPU NVIDIA
+# si une carte NVIDIA est présente, puis lance un diagnostic.  Réexécutable sans risque.
 set -euo pipefail
 
 REPO="ElidomMa/Sup-Eirb"
-TAG="${SUP_EIRB_TAG:-v0.1.0-alpha}"
+TAG="${SUP_EIRB_TAG:-v0.2.0}"
 BASE_URL="https://github.com/$REPO/releases/download/$TAG"
 PREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/sup-eirb-studio"
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
@@ -129,7 +130,20 @@ if [[ ${#missing[@]} -gt 0 ]]; then
   fi
 fi
 
-# 5. Menu des applications, icône et raccourci sur le bureau
+# 5. Pack GPU NVIDIA facultatif (bibliothèques CUDA officielles depuis PyPI, ≈ 1,1 Go) :
+#    sans lui, les modèles s'exécutent sur le CPU (beaucoup plus lent).
+pack="${XDG_DATA_HOME:-$HOME/.local/share}/Sup-Eirb/gpu-runtime/.complete"
+driver="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1 || true)"
+[[ "$driver" =~ ^[0-9]+\. ]] || driver=""   # nvidia-smi présent mais pilote non chargé
+if [[ -n "$driver" && ! -f "$pack" ]]; then
+  if (( ${driver%%.*} < 580 )); then
+    say "Carte NVIDIA détectée, pilote $driver : mettez le pilote à jour (≥ 580) pour l'accélération GPU."
+  elif ask "Carte NVIDIA détectée (pilote $driver) : télécharger le pack GPU (≈ 1,1 Go) ?"; then
+    "$PREFIX/AppRun" --install-gpu-pack || say "Pack GPU non installé : installable plus tard depuis la page Modèles."
+  fi
+fi
+
+# 6. Menu des applications, icône et raccourci sur le bureau
 mkdir -p "$APPS" "$ICONS"
 cp "$PREFIX/sup-eirb.png" "$ICONS/sup-eirb-studio.png"
 cat > "$ENTRY" <<DESKTOP
@@ -155,7 +169,7 @@ fi
 update-desktop-database "$APPS" 2>/dev/null || true
 gtk-update-icon-cache -q "$(dirname "$(dirname "$ICONS")")" 2>/dev/null || true
 
-# 6. Diagnostic de compatibilité
+# 7. Diagnostic de compatibilité
 say "Diagnostic :"
 "$PREFIX/AppRun" --diagnose || true
 say "Terminé : lancez « Sup-Eirb Studio » depuis le menu des applications ou le bureau."
