@@ -59,11 +59,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: Sup-Eirb-linux, path: dist}
+      - name: Environnement propre (ni Python ni PyTorch)
+        run: |
+          if command -v python3 >/dev/null && python3 -c "import torch" 2>/dev/null; then
+            echo "PyTorch présent : environnement non propre"; exit 1; fi
+          command -v python3 || echo "python3 absent"
       - name: install.sh (installation propre)
         run: bash install.sh --file dist/Sup-Eirb.AppImage --yes
       - name: Auto-test de l'application installée
         env: {QT_QPA_PLATFORM: offscreen}
-        run: ~/.local/share/sup-eirb-studio/AppRun --self-test
+        run: |
+          ~/.local/share/sup-eirb-studio/AppRun --self-test | tee self-test.json
+          grep -c '"ok": true' self-test.json
       - name: Réexécution (idempotence)
         run: bash install.sh --file dist/Sup-Eirb.AppImage --yes
 

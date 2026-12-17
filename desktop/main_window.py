@@ -1228,11 +1228,8 @@ def self_test(window) -> dict:
               "torch_loaded": "torch" in sys.modules, "pages": list(window.pages),
               "backend": window.backend.name, "hardware": hardware.describe(), "models": []}
     ok = True
-    for method in METHODS[1:]:  # chaque méthode installée, à son plus petit facteur
-        scales = local_scales(method)
-        if not scales:
-            continue
-        scale = min(scales)
+    combos = [(m, s) for m in METHODS[1:] for s in sorted(local_scales(m))]  # tout le catalogue
+    for method, scale in combos:
         for backend in (["cuda"] if hardware.gpu_available() else []) + ["cpu"]:
             row = {"model": method, "scale": scale, "backend": backend}
             try:
