@@ -210,6 +210,9 @@ class GameProcess:
             pass
 
 
+LAUNCHER_CLASS = re.compile(r"(?i)\b(steam|steamwebhelper|epicgameslauncher|launcher)\b")
+
+
 def match_window(windows, game: Game, pids: set[int], ignored: set[int], own_pid: int):
     """Choisit la fenêtre du jeu parmi les fenêtres clientes X11.
 
@@ -226,5 +229,6 @@ def match_window(windows, game: Game, pids: set[int], ignored: set[int], own_pid
         by_class = [w for w in candidates if pattern.search(w.wm_class)]
         if by_class:
             return max(by_class, key=lambda w: w.width * w.height)
-    fresh = [w for w in candidates if w.xid not in ignored]
+    # Les fenêtres d'un lanceur (« Launching… » de Steam, etc.) ne sont jamais le jeu.
+    fresh = [w for w in candidates if w.xid not in ignored and not LAUNCHER_CLASS.search(w.wm_class)]
     return fresh[0] if len(fresh) == 1 else None

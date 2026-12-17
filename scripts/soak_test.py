@@ -82,6 +82,19 @@ def cpu_ticks(pid="self"):
         return 0
 
 
+def pids_by_name(name: str) -> set[int]:
+    """Processus dont le nom (comm, 15 caractères) correspond : jeux lancés par Steam."""
+    found = set()
+    for entry in Path("/proc").iterdir():
+        if entry.name.isdigit():
+            try:
+                if (entry / "comm").read_text().strip() == name[:15]:
+                    found.add(int(entry.name))
+            except OSError:
+                pass
+    return found
+
+
 class CpuSampler(threading.Thread):
     """CPU de Sup-Eirb, du jeu (processus et descendants) et du système, RAM du jeu."""
 
@@ -222,10 +235,10 @@ def main():
     else:
         # Warfork (Steam) : partie locale contre des robots, sans serveur en ligne.
         race = games.Game("Warfork", ["flatpak", "run", "com.valvesoftware.Steam", "-applaunch", "671610",
-                                      "+g_numbots", "3", "+map", os.environ.get("WARFORK_MAP", "wfdm1")],
+                                      "+set", "g_numbots", "3", "+map", os.environ.get("WARFORK_MAP", "wfdm1")],
                           r"(?i)warfork|steam_app_671610\b",
-                          ["+vid_fullscreen", "0", "+vid_mode", "-1", "+vid_customwidth", "{w}",
-                           "+vid_customheight", "{h}", "+r_swapinterval", "0"])
+                          ["+set", "vid_fullscreen", "0", "+set", "vid_width", "{w}",
+                           "+set", "vid_height", "{h}", "+set", "r_swapinterval", "0"])
         drive, turns = "w", ("a", "d")
     camera = args.game in ("xonotic", "warfork")
     window.games.insert(0, race)
@@ -318,6 +331,8 @@ def main():
         if not args.no_checks:
             report["controles"] = interactive_checks(window, d, key, pump, play_set_frame, frozen,
                                                      args.method)
+            if args.game == "warfork":  # Warfork s'ouvre sur le menu d'équipe : Échap -> spectateur libre
+                key("Escape", True); pump(0.08); key("Escape", False); pump(1.0)
             if camera:  # mouvement de souris réel -> la caméra du jeu tourne
                 before = window.last_frame.image.copy()
                 for _ in range(10):
@@ -330,7 +345,15 @@ def main():
                     after.astype(np.int16) - before))) > 2.0
             print(json.dumps(report["controles"], ensure_ascii=False), flush=True)
         sampler.start()
-        cpu = CpuSampler(lambda: window.process.pids() if window.process and window.process.running() else set())
+        game_name = {"supertuxkart": "supertuxkart", "supertux": "supertux2",
+                     "xonotic": "xonotic-linux64-sdl", "warfork": "warfork.x86_64"}[args.game]
+
+        def game_pids():
+            pids = window.process.pids() if window.process and window.process.running() else set()
+            return pids | (pids_by_name(game_name) if game_name else set())
+
+        cpu = CpuSampler(game_pids)
+        report["processus_jeu"] = game_name
         cpu.start()
         start_index, start_capture = len(results), window.capture.index
         capture_ref = window.capture
@@ -339,7 +362,9 @@ def main():
         key(drive, True)
         turn = 0
         while time.perf_counter() - started < args.minutes * 60:
-            if window.process is None or not window.process.running():
+            # Fin de partie : la fenêtre du jeu a disparu (avec Steam, la commande de lancement
+            # se termine aussitôt alors que le jeu continue).
+            if window.capture is None:
                 report["arret_du_jeu_s"] = round(time.perf_counter() - started, 1)
                 break  # mesures conservées jusqu'à l'arrêt (fin de course, fermeture)
             turn += 1
@@ -409,7 +434,7 @@ def main():
             "enregistrement": {"ecrites": window.recorder.written,
                                "ignorees": window.recorder.dropped,
                                "erreur": window.recorder.error},
-            "jeu_toujours_actif": bool(window.process and window.process.running()),
+            "jeu_toujours_actif": window.capture is not None,
         })
         print(json.dumps(report, indent=2, ensure_ascii=False), flush=True)
         if args.no_fallback:
@@ -427,7 +452,7 @@ def main():
             "toutes_bicubiques": bool(fallback_rows) and all(r[2] for r in fallback_rows),
             "fps": round(len(fallback_rows) / 10, 1),
             "message": window.status.text(),
-            "jeu_actif": window.process.running(), "mode_jeu_actif": window.play.active,
+            "jeu_actif": window.capture is not None, "mode_jeu_actif": window.play.active,
         }
         print("secours", report["secours"], flush=True)
     except Exception as exc:
@@ -442,6 +467,12 @@ def main():
         window.record_button.setChecked(False)
         if window.process is not None:
             window.process.stop()
+        import signal
+        for pid in pids_by_name({"xonotic": "xonotic-linux64-sdl", "warfork": "warfork.x86_64"}.get(args.game, "")):
+            try:  # jeu lancé par Steam : pas un descendant du processus lancé
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
         window.shutdown()
         output = Path(args.output)
         output.parent.mkdir(parents=True, exist_ok=True)

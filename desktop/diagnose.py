@@ -95,7 +95,7 @@ def checks() -> list[tuple[str, str, str]]:
                           "(page Matériel) et vérifier le pilote (nvidia-smi). " + advice)
                 if gpu_pack.installed():
                     advice = "pack GPU installé mais inutilisable : pilote NVIDIA ≥ 580 requis. " + advice
-            elif system == "Linux" and adapters:
+            elif system == "Linux" and any(v in " ".join(adapters) for v in ("AMD", "Radeon", "Intel")):
                 advice = "GPU AMD/Intel sous Linux : pas d'accélération ONNX Runtime ; " + advice
             elif system == "Windows":
                 advice = "DirectML indisponible : mettre à jour le pilote graphique (DirectX 12). " + advice

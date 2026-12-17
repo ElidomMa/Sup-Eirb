@@ -78,10 +78,18 @@ rm -rf "$PREFIX.old"; [[ -d "$PREFIX" ]] && mv "$PREFIX" "$PREFIX.old"
 mv "$work/squashfs-root" "$PREFIX" && rm -rf "$PREFIX.old"
 say "Application installée dans $PREFIX"
 
-# 4. Bibliothèques système manquantes (réellement requises par les binaires installés)
+# 4. Bibliothèques système manquantes, pour les composants indispensables (Qt, affichage X11,
+#    ONNX Runtime CPU) ; les modules facultatifs (CUDA, TensorRT, thèmes GTK) sont ignorés, ainsi
+#    que les bibliothèques déjà embarquées sous un nom haché.
 shopt -s globstar nullglob
-mapfile -t missing < <(for lib in "$PREFIX"/**/*.so*; do [[ -f "$lib" ]] && ldd "$lib" 2>/dev/null; done \
-                       | awk '/not found/ {print $1}' | sort -u)
+essential=("$PREFIX"/**/libQt6{Core,Gui,Widgets,DBus,XcbQpa,OpenGL}.so.6 "$PREFIX"/**/platforms/libqxcb.so
+           "$PREFIX"/**/libonnxruntime.so.*)
+known_libs=$(/sbin/ldconfig -p 2>/dev/null || ldconfig -p 2>/dev/null || true)
+mapfile -t missing < <({ for lib in "${essential[@]}"; do ldd "$lib" 2>/dev/null; done \
+                         | awk '/not found/ {print $1}' | grep -vE -- '-[0-9a-f]{8}\.so'
+                       # chargées dynamiquement (ctypes) par la capture X11 : invisibles pour ldd
+                       for lib in libX11.so.6 libXext.so.6 libXfixes.so.3 libXcomposite.so.1; do
+                         [[ "$known_libs" == *"$lib ("* ]] || echo "$lib"; done } | sort -u)
 if [[ ${#missing[@]} -gt 0 ]]; then
   say "Bibliothèques système manquantes : ${missing[*]}"
   declare -A apt=( [libGL.so.1]=libgl1 [libEGL.so.1]=libegl1 [libOpenGL.so.0]=libopengl0
@@ -91,14 +99,21 @@ if [[ ${#missing[@]} -gt 0 ]]; then
     [libxcb-icccm.so.4]=libxcb-icccm4 [libxcb-image.so.0]=libxcb-image0 [libxcb-keysyms.so.1]=libxcb-keysyms1
     [libxcb-randr.so.0]=libxcb-randr0 [libxcb-render-util.so.0]=libxcb-render-util0
     [libxcb-shape.so.0]=libxcb-shape0 [libxcb-xkb.so.1]=libxcb-xkb1 [libXcomposite.so.1]=libxcomposite1
-    [libXfixes.so.3]=libxfixes3 [libXext.so.6]=libxext6 [libXtst.so.6]=libxtst6 [libgomp.so.1]=libgomp1 )
+    [libXfixes.so.3]=libxfixes3 [libXext.so.6]=libxext6 [libXtst.so.6]=libxtst6 [libgomp.so.1]=libgomp1
+    [libX11.so.6]=libx11-6 [libxcb.so.1]=libxcb1 [libxcb-render.so.0]=libxcb-render0 [libxcb-shm.so.0]=libxcb-shm0
+    [libxcb-sync.so.1]=libxcb-sync1 [libxcb-xfixes.so.0]=libxcb-xfixes0 [libxcb-glx.so.0]=libxcb-glx0
+    [libxcb-util.so.1]=libxcb-util1 [libfreetype.so.6]=libfreetype6 [libpng16.so.16]=libpng16-16
+    [libexpat.so.1]=libexpat1 [libharfbuzz.so.0]=libharfbuzz0b [libwayland-client.so.0]=libwayland-client0
+    [libdrm.so.2]=libdrm2 )
   declare -A dnf=( [libGL.so.1]=libglvnd-glx [libEGL.so.1]=libglvnd-egl [libOpenGL.so.0]=libglvnd-opengl
     [libfontconfig.so.1]=fontconfig [libxkbcommon.so.0]=libxkbcommon [libxkbcommon-x11.so.0]=libxkbcommon-x11
     [libdbus-1.so.3]=dbus-libs [libglib-2.0.so.0]=glib2 [libX11-xcb.so.1]=libX11-xcb
     [libxcb-cursor.so.0]=xcb-util-cursor [libxcb-icccm.so.4]=xcb-util-wm [libxcb-image.so.0]=xcb-util-image
     [libxcb-keysyms.so.1]=xcb-util-keysyms [libxcb-render-util.so.0]=xcb-util-renderutil
     [libXcomposite.so.1]=libXcomposite [libXfixes.so.3]=libXfixes [libXext.so.6]=libXext
-    [libXtst.so.6]=libXtst [libgomp.so.1]=libgomp )
+    [libXtst.so.6]=libXtst [libgomp.so.1]=libgomp
+    [libX11.so.6]=libX11 [libxcb.so.1]=libxcb [libfreetype.so.6]=freetype [libpng16.so.16]=libpng
+    [libexpat.so.1]=expat [libharfbuzz.so.0]=harfbuzz [libwayland-client.so.0]=libwayland-client [libdrm.so.2]=libdrm )
   pkgs=() cmd=() update=()
   if command -v apt-get >/dev/null; then
     for l in "${missing[@]}"; do [[ -n "${apt[$l]:-}" ]] && pkgs+=("${apt[$l]}"); done

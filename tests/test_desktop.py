@@ -82,6 +82,14 @@ class WindowMatchTests(unittest.TestCase):
         self.assertIs(games.match_window([own, old, new], custom, set(), {1, 2}, 100), new)
         self.assertIsNone(games.match_window([own, old], custom, set(), {1, 2}, 100))
 
+    def test_launcher_popup_is_not_taken_for_the_game(self):
+        # Steam affiche « Launching… » avant le jeu : seule nouvelle fenêtre, mais pas le jeu.
+        game = games.Game("Warfork", ["steam"], window_class=r"(?i)steam_app_671610\b|Warfork")
+        popup = window(7, "steamwebhelper.steam", pid=300)
+        self.assertIsNone(games.match_window([popup], game, set(), set(), 100))
+        real = window(8, "warfork.x86_64.warfork.x86_64", pid=301)
+        self.assertIs(games.match_window([popup, real], game, set(), set(), 100), real)
+
     def test_own_windows_are_never_selected(self):
         game = games.Game("Jeu", ["jeu"], window_class=".*")
         self.assertIsNone(games.match_window([window(1, "sup", pid=42)], game, {42}, set(), 42))

@@ -3,7 +3,6 @@ import threading
 import unittest
 from unittest.mock import patch
 
-import cv2
 import numpy as np
 
 from capture_history import CaptureRecorder

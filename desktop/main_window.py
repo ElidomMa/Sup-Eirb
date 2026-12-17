@@ -713,7 +713,13 @@ class MainWindow(QMainWindow):
         if state is None or game is None:
             self.finder_timer.stop()
             return
-        if process is not None and not process.running():
+        # Un lanceur (Steam, Rockstar Launcher…) se termine normalement (code 0) après avoir
+        # démarré le jeu : la recherche de la fenêtre continue jusqu'au délai.
+        if process is not None and not process.running() and process.popen.returncode == 0:
+            if not state.get("launcher_done"):
+                state["launcher_done"] = True
+                self.set_status(f"{game.name} : lanceur terminé, recherche de la fenêtre du jeu…")
+        elif process is not None and not process.running():
             self.finder_timer.stop()
             self.finder_state = None
             tail = ""
